@@ -939,14 +939,14 @@ fn parseCanon(reader: *BinaryReader, allocator: std.mem.Allocator) LoadError!cty
         },
         0x1F => .waitable_set_new,
         0x20 => blk: {
-            const cancellable = (try reader.readByte()) != 0;
+            try readZeroByte(reader);
             const memory = try reader.readU32();
-            break :blk .{ .waitable_set_wait = .{ .cancellable = cancellable, .memory = memory } };
+            break :blk .{ .waitable_set_wait = .{ .cancellable = false, .memory = memory } };
         },
         0x21 => blk: {
-            const cancellable = (try reader.readByte()) != 0;
+            try readZeroByte(reader);
             const memory = try reader.readU32();
-            break :blk .{ .waitable_set_poll = .{ .cancellable = cancellable, .memory = memory } };
+            break :blk .{ .waitable_set_poll = .{ .cancellable = false, .memory = memory } };
         },
         0x22 => .waitable_set_drop,
         0x23 => .waitable_join,
@@ -965,7 +965,10 @@ fn parseCanon(reader: *BinaryReader, allocator: std.mem.Allocator) LoadError!cty
         },
         0x24 => .backpressure_inc,
         0x25 => .backpressure_dec,
-        0x0C => .{ .thread_yield = (try reader.readByte()) != 0 },
+        0x0C => blk: {
+            try readZeroByte(reader);
+            break :blk .{ .thread_yield = false };
+        },
         0x26 => .thread_index,
         0x27 => blk: {
             const func_ty_idx = try reader.readU32();
@@ -1659,8 +1662,8 @@ test "round-trip waitable-set/waitable canons through writer + loader (#265)" {
     // memory 0 — a swapped (memory, cancellable) order would not round-trip.
     const canons = [_]ctypes.Canon{
         .waitable_set_new,
-        .{ .waitable_set_wait = .{ .cancellable = true, .memory = 0 } },
-        .{ .waitable_set_poll = .{ .cancellable = false, .memory = 0 } },
+        .{ .waitable_set_wait = .{ .cancellable = false, .memory = 0 } },
+        .{ .waitable_set_poll = .{ .cancellable = false, .memory = 1 } },
         .waitable_set_drop,
         .waitable_join,
     };
@@ -1682,11 +1685,21 @@ test "round-trip waitable-set/waitable canons through writer + loader (#265)" {
 
     try std.testing.expectEqual(@as(usize, 5), loaded.canons.len);
     try std.testing.expect(loaded.canons[0] == .waitable_set_new);
-    try std.testing.expect(loaded.canons[1].waitable_set_wait.cancellable);
+    try std.testing.expect(!loaded.canons[1].waitable_set_wait.cancellable);
     try std.testing.expectEqual(@as(u32, 0), loaded.canons[1].waitable_set_wait.memory);
     try std.testing.expect(!loaded.canons[2].waitable_set_poll.cancellable);
+    try std.testing.expectEqual(@as(u32, 1), loaded.canons[2].waitable_set_poll.memory);
     try std.testing.expect(loaded.canons[3] == .waitable_set_drop);
     try std.testing.expect(loaded.canons[4] == .waitable_join);
+
+    // Component Model #716: non-zero byte (historical cancellable=1) on
+    // 0x0c / 0x20 / 0x21 must be rejected.
+    const bad_yield = [_]u8{ 0x00, 'a', 's', 'm', 0x0d, 0x00, 0x01, 0x00, 0x08, 0x03, 0x01, 0x0c, 0x01 };
+    const bad_wait = [_]u8{ 0x00, 'a', 's', 'm', 0x0d, 0x00, 0x01, 0x00, 0x08, 0x04, 0x01, 0x20, 0x01, 0x00 };
+    const bad_poll = [_]u8{ 0x00, 'a', 's', 'm', 0x0d, 0x00, 0x01, 0x00, 0x08, 0x04, 0x01, 0x21, 0x01, 0x00 };
+    try std.testing.expectError(error.InvalidEncoding, load(&bad_yield, ar));
+    try std.testing.expectError(error.InvalidEncoding, load(&bad_wait, ar));
+    try std.testing.expectError(error.InvalidEncoding, load(&bad_poll, ar));
 }
 
 test "round-trip subtask/task-cancel/backpressure/context canons through writer + loader (#267)" {
@@ -1697,17 +1710,16 @@ test "round-trip subtask/task-cancel/backpressure/context canons through writer 
 
     // Distinguishing payloads catch field-order / operand bugs: the two
     // `context.*` canons carry different (ty, slot) pairs, and
-    // `subtask.cancel` / `thread.yield` carry a cancellable flag.
+    // `subtask.cancel` carries an async flag; `thread.yield` always carries 0x00 (#716).
     const canons = [_]ctypes.Canon{
         .task_cancel,
         .{ .subtask_cancel = true },
         .subtask_drop,
         .{ .context_get = .{ .ty = .i32, .slot = 0 } },
-        .{ .context_set = .{ .ty = .i64, .slot = 3 } },
+        .{ .context_set = .{ .ty = .i64, .slot = 1 } },
         .backpressure_inc,
         .backpressure_dec,
         .{ .thread_yield = false },
-        .{ .thread_yield = true },
     };
     const component: ctypes.Component = .{
         .core_modules = &.{},
@@ -1725,7 +1737,7 @@ test "round-trip subtask/task-cancel/backpressure/context canons through writer 
     const bytes = try writer.encode(ar, &component);
     const loaded = try load(bytes, ar);
 
-    try std.testing.expectEqual(@as(usize, 9), loaded.canons.len);
+    try std.testing.expectEqual(@as(usize, 8), loaded.canons.len);
     try std.testing.expect(loaded.canons[0] == .task_cancel);
     try std.testing.expect(loaded.canons[1].subtask_cancel);
     try std.testing.expect(loaded.canons[2] == .subtask_drop);
@@ -1734,13 +1746,11 @@ test "round-trip subtask/task-cancel/backpressure/context canons through writer 
     try std.testing.expectEqual(@as(u32, 0), loaded.canons[3].context_get.slot);
     try std.testing.expect(loaded.canons[4] == .context_set);
     try std.testing.expectEqual(ctypes.CoreValType.i64, loaded.canons[4].context_set.ty);
-    try std.testing.expectEqual(@as(u32, 3), loaded.canons[4].context_set.slot);
+    try std.testing.expectEqual(@as(u32, 1), loaded.canons[4].context_set.slot);
     try std.testing.expect(loaded.canons[5] == .backpressure_inc);
     try std.testing.expect(loaded.canons[6] == .backpressure_dec);
     try std.testing.expect(loaded.canons[7] == .thread_yield);
     try std.testing.expect(!loaded.canons[7].thread_yield);
-    try std.testing.expect(loaded.canons[8] == .thread_yield);
-    try std.testing.expect(loaded.canons[8].thread_yield);
 }
 
 test "round-trip stream-family + error-context canons through writer + loader (#263)" {

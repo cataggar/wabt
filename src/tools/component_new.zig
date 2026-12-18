@@ -1173,6 +1173,7 @@ fn buildExportInterfaceComponent(
         ty += 1;
         try exports.append(ar, .{
             .name = f.name,
+            .attributes = f.attributes,
             .sort_idx = .{ .sort = .func, .idx = @intCast(j) },
             .desc = .{ .func = ft },
         });
@@ -1252,32 +1253,68 @@ const ThreadIntrinsic = enum {
     }
 };
 
-fn parseThreadField(field: []const u8) ?ThreadIntrinsic {
-    if (std.mem.eql(u8, field, "index") or std.mem.eql(u8, field, "[thread-index]")) return .index;
-    if (std.mem.eql(u8, field, "new-indirect") or std.mem.eql(u8, field, "[thread-new-indirect-v0]")) return .new_indirect;
-    if (std.mem.eql(u8, field, "resume-later") or std.mem.eql(u8, field, "[thread-resume-later]")) return .resume_later;
-    if (std.mem.eql(u8, field, "suspend") or std.mem.eql(u8, field, "[thread-suspend]")) return .suspend_;
-    if (std.mem.eql(u8, field, "yield") or std.mem.eql(u8, field, "[thread-yield]")) return .yield;
-    if (std.mem.eql(u8, field, "suspend-then-resume") or std.mem.eql(u8, field, "[thread-suspend-then-resume]")) return .suspend_then_resume;
-    if (std.mem.eql(u8, field, "yield-then-resume") or std.mem.eql(u8, field, "[thread-yield-then-resume]")) return .yield_then_resume;
-    if (std.mem.eql(u8, field, "suspend-then-promote") or std.mem.eql(u8, field, "[thread-suspend-then-promote]")) return .suspend_then_promote;
-    if (std.mem.eql(u8, field, "yield-then-promote") or std.mem.eql(u8, field, "[thread-yield-then-promote]")) return .yield_then_promote;
+fn parseThreadField(field: []const u8, is_root: bool) ?ThreadIntrinsic {
+    if (is_root) {
+        if (std.mem.eql(u8, field, "[thread-index]")) return .index;
+        if (std.mem.eql(u8, field, "[thread-new-indirect-v0]")) return .new_indirect;
+        if (std.mem.eql(u8, field, "[thread-resume-later]")) return .resume_later;
+        if (std.mem.eql(u8, field, "[thread-suspend]")) return .suspend_;
+        if (std.mem.eql(u8, field, "[thread-yield]")) return .yield;
+        if (std.mem.eql(u8, field, "[thread-suspend-then-resume]")) return .suspend_then_resume;
+        if (std.mem.eql(u8, field, "[thread-yield-then-resume]")) return .yield_then_resume;
+        if (std.mem.eql(u8, field, "[thread-suspend-then-promote]")) return .suspend_then_promote;
+        if (std.mem.eql(u8, field, "[thread-yield-then-promote]")) return .yield_then_promote;
+        return null;
+    }
+    if (std.mem.eql(u8, field, "index")) return .index;
+    if (std.mem.eql(u8, field, "new-indirect")) return .new_indirect;
+    if (std.mem.eql(u8, field, "resume-later")) return .resume_later;
+    if (std.mem.eql(u8, field, "suspend")) return .suspend_;
+    if (std.mem.eql(u8, field, "yield")) return .yield;
+    if (std.mem.eql(u8, field, "suspend-then-resume")) return .suspend_then_resume;
+    if (std.mem.eql(u8, field, "yield-then-resume")) return .yield_then_resume;
+    if (std.mem.eql(u8, field, "suspend-then-promote")) return .suspend_then_promote;
+    if (std.mem.eql(u8, field, "yield-then-promote")) return .yield_then_promote;
     return null;
 }
 
-fn toCoreValType(vt: wabt.types.ValType) ?ctypes.CoreValType {
+/// Parse additional no-memory upstream wit-component `$root` intrinsics so
+/// guests combining `$root` threading/context with other `$root` built-ins work.
+fn parseRootNoMemCanon(field: []const u8) ?ctypes.Canon {
+    if (std.mem.eql(u8, field, "[backpressure-inc]")) return .backpressure_inc;
+    if (std.mem.eql(u8, field, "[backpressure-dec]")) return .backpressure_dec;
+    if (std.mem.eql(u8, field, "[task-cancel]")) return .task_cancel;
+    if (std.mem.eql(u8, field, "[subtask-drop]")) return .subtask_drop;
+    if (std.mem.eql(u8, field, "[subtask-cancel]")) return .{ .subtask_cancel = false };
+    if (std.mem.eql(u8, field, "[subtask-cancel-async]")) return .{ .subtask_cancel = true };
+    if (std.mem.eql(u8, field, "[waitable-set-new]")) return .waitable_set_new;
+    if (std.mem.eql(u8, field, "[waitable-set-drop]")) return .waitable_set_drop;
+    if (std.mem.eql(u8, field, "[waitable-join]")) return .waitable_join;
+    if (std.mem.eql(u8, field, "[error-context-drop]")) return .error_context_drop;
+    return null;
+}
+
+fn toContextCoreValType(vt: wabt.types.ValType) ?ctypes.CoreValType {
     return switch (vt) {
         .i32 => .i32,
         .i64 => .i64,
-        .f32 => .f32,
-        .f64 => .f64,
         else => null,
     };
 }
 
+/// Validate a context.get / context.set core import signature against `(is_set, ty)`.
+fn contextSigMatches(is_set: bool, ty: ctypes.CoreValType, s: core_imports.FuncSig) bool {
+    if (is_set) {
+        if (s.params.len != 1 or s.results.len != 0) return false;
+        return toContextCoreValType(s.params[0]) == ty;
+    }
+    if (s.params.len != 0 or s.results.len != 1) return false;
+    return toContextCoreValType(s.results[0]) == ty;
+}
+
 /// Parse upstream wit-component `$root` context intrinsic names:
-/// `[context-get-<N>]` and `[context-set-<N>]`. Uses the core import's
-/// declared value type when provided (supporting i32/i64), defaulting to i32.
+/// `[context-get-<N>]` and `[context-set-<N>]` where `N < 2` and the declared
+/// core import signature is `() -> i32|i64` (get) or `(i32|i64) -> ()` (set).
 fn parseRootContextField(field: []const u8, sig: ?core_imports.FuncSig) ?ContextField {
     const is_set = std.mem.startsWith(u8, field, "[context-set-");
     const is_get = std.mem.startsWith(u8, field, "[context-get-");
@@ -1287,23 +1324,24 @@ fn parseRootContextField(field: []const u8, sig: ?core_imports.FuncSig) ?Context
     if (field.len <= prefix_len + 1) return null;
     const slot_str = field[prefix_len .. field.len - 1];
     const slot = std.fmt.parseInt(u32, slot_str, 10) catch return null;
-    var ty: ctypes.CoreValType = .i32;
-    if (sig) |s| {
-        if (is_set and s.params.len == 1) {
-            ty = toCoreValType(s.params[0]) orelse return null;
-        } else if (is_get and s.results.len == 1) {
-            ty = toCoreValType(s.results[0]) orelse return null;
-        }
-    }
+    if (slot >= 2) return null;
+    const s = sig orelse return null;
+    const ty: ctypes.CoreValType = if (is_set) blk: {
+        if (s.params.len != 1 or s.results.len != 0) return null;
+        break :blk toContextCoreValType(s.params[0]) orelse return null;
+    } else blk: {
+        if (s.params.len != 0 or s.results.len != 1) return null;
+        break :blk toContextCoreValType(s.results[0]) orelse return null;
+    };
     return .{ .is_set = is_set, .ty = ty, .slot = slot };
 }
 
 /// Parsed `[context]` intrinsic field, formatted `<op>-<ty>-<slot>`
-/// (e.g. `get-i32-0`, `set-i64-3`). `is_set` selects `context.set` over
-/// `context.get`; `ty` is the slot's core valtype and `slot` its index.
+/// (e.g. `get-i32-0`, `set-i64-1`). `is_set` selects `context.set` over
+/// `context.get`; `ty` is `i32` or `i64` and `slot` is `0` or `1`.
 const ContextField = struct { is_set: bool, ty: ctypes.CoreValType, slot: u32 };
 
-fn parseContextField(field: []const u8) ?ContextField {
+fn parseContextField(field: []const u8, sig: ?core_imports.FuncSig) ?ContextField {
     const is_set = std.mem.startsWith(u8, field, "set-");
     const is_get = std.mem.startsWith(u8, field, "get-");
     if (!is_set and !is_get) return null;
@@ -1314,14 +1352,27 @@ fn parseContextField(field: []const u8) ?ContextField {
         .i32
     else if (std.mem.eql(u8, ty_str, "i64"))
         .i64
-    else if (std.mem.eql(u8, ty_str, "f32"))
-        .f32
-    else if (std.mem.eql(u8, ty_str, "f64"))
-        .f64
     else
         return null;
     const slot = std.fmt.parseInt(u32, rest[dash + 1 ..], 10) catch return null;
+    if (slot >= 2) return null;
+    if (sig) |s| {
+        if (!contextSigMatches(is_set, ty, s)) return null;
+    }
     return .{ .is_set = is_set, .ty = ty, .slot = slot };
+}
+
+/// Look up the core module's exported `__indirect_function_table` definition.
+fn findIndirectFunctionTable(module: *const wabt.Module.Module) ?*const wabt.Module.Table {
+    for (module.exports.items) |ex| {
+        if (ex.kind != .table) continue;
+        if (!std.mem.eql(u8, ex.name, "__indirect_function_table")) continue;
+        if (ex.var_ != .index) return null;
+        const idx = ex.var_.index;
+        if (idx >= module.tables.items.len) return null;
+        return &module.tables.items[idx];
+    }
+    return null;
 }
 
 /// Decoded `[stream]`/`[future]` cancel intrinsic field. `is_write` selects
@@ -1584,8 +1635,11 @@ fn coreNeedsAsyncMemOpShim(ar: std.mem.Allocator, core_bytes: []const u8) bool {
             if (std.mem.eql(u8, im.module_name, "[error-context]") and
                 (std.mem.eql(u8, im.field_name, "new") or std.mem.eql(u8, im.field_name, "debug-message")))
                 return true;
-            if ((std.mem.startsWith(u8, im.module_name, "[thread]") or std.mem.eql(u8, im.module_name, "$root")) and
-                parseThreadField(im.field_name) == .new_indirect)
+            if (std.mem.startsWith(u8, im.module_name, "[thread]") and
+                parseThreadField(im.field_name, false) == .new_indirect)
+                return true;
+            if (std.mem.eql(u8, im.module_name, "$root") and
+                parseThreadField(im.field_name, true) == .new_indirect)
                 return true;
         }
     } else |_| {}
@@ -1826,6 +1880,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
             local_type_idx += 1;
             try inst_decls.append(ar, .{ .@"export" = .{
                 .name = fn_ref.name,
+                .attributes = fn_ref.attributes,
                 .desc = .{ .func = ft_local_idx },
             } });
             try wired.append(ar, fn_ref);
@@ -2312,7 +2367,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
             } else if (std.mem.startsWith(u8, grp.module, "[context]")) {
                 for (grp.fields.items) |fe| {
                     const field = fe.name;
-                    const cf = parseContextField(field) orelse return error.UnsupportedAsyncIntrinsic;
+                    const cf = parseContextField(field, fe.sig) orelse return error.UnsupportedAsyncIntrinsic;
                     const canon: ctypes.Canon = if (cf.is_set)
                         .{ .context_set = .{ .ty = cf.ty, .slot = cf.slot } }
                     else
@@ -2325,12 +2380,9 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
             } else if (std.mem.startsWith(u8, grp.module, "[yield]")) {
                 for (grp.fields.items) |fe| {
                     const field = fe.name;
-                    const canon: ctypes.Canon = if (std.mem.eql(u8, field, "yield"))
-                        .{ .thread_yield = false }
-                    else if (std.mem.eql(u8, field, "yield-cancellable"))
-                        .{ .thread_yield = true }
-                    else
-                        return error.UnsupportedAsyncIntrinsic;
+                    // Component Model #716 removed `cancellable` from `thread.yield`.
+                    if (!std.mem.eql(u8, field, "yield")) return error.UnsupportedAsyncIntrinsic;
+                    const canon: ctypes.Canon = .{ .thread_yield = false };
                     try canons.append(ar, canon);
                     try order.append(ar, .{ .kind = .canon, .start = @intCast(canons.items.len - 1), .count = 1 });
                     try bundle_exports.append(ar, .{ .name = field, .sort_idx = .{ .sort = .func, .idx = core_func_idx } });
@@ -2339,7 +2391,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
             } else if (std.mem.startsWith(u8, grp.module, "[thread]")) {
                 for (grp.fields.items) |fe| {
                     const field = fe.name;
-                    const ti = parseThreadField(field) orelse return error.UnsupportedAsyncIntrinsic;
+                    const ti = parseThreadField(field, false) orelse return error.UnsupportedAsyncIntrinsic;
                     const canon = ti.toDirectCanon() orelse return error.UnsupportedAsyncIntrinsic;
                     try canons.append(ar, canon);
                     try order.append(ar, .{ .kind = .canon, .start = @intCast(canons.items.len - 1), .count = 1 });
@@ -2349,13 +2401,15 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
             } else if (std.mem.eql(u8, grp.module, "$root")) {
                 for (grp.fields.items) |fe| {
                     const field = fe.name;
-                    const canon: ctypes.Canon = if (parseThreadField(field)) |ti|
+                    const canon: ctypes.Canon = if (parseThreadField(field, true)) |ti|
                         (ti.toDirectCanon() orelse return error.UnsupportedAsyncIntrinsic)
                     else if (parseRootContextField(field, fe.sig)) |cf|
                         (if (cf.is_set)
                             ctypes.Canon{ .context_set = .{ .ty = cf.ty, .slot = cf.slot } }
                         else
                             ctypes.Canon{ .context_get = .{ .ty = cf.ty, .slot = cf.slot } })
+                    else if (parseRootNoMemCanon(field)) |dc|
+                        dc
                     else
                         return error.UnsupportedAsyncIntrinsic;
                     try canons.append(ar, canon);
@@ -2547,6 +2601,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
     const CapturedFunc = struct {
         ext_qualified: []const u8,
         fn_name: []const u8,
+        attributes: []const ctypes.ExternNameAttribute = &.{},
         func_type_idx: u32,
         core_func_alias_idx: u32,
         is_async: bool,
@@ -2604,6 +2659,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
             try captured_funcs.append(ar, .{
                 .ext_qualified = ext.qualified_name,
                 .fn_name = fn_ref.name,
+                .attributes = fn_ref.attributes,
                 .func_type_idx = func_type_idx,
                 .core_func_alias_idx = cf_idx,
                 .is_async = fn_ref.sig.is_async,
@@ -2725,6 +2781,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
                 const cf = captured_funcs.items[es.start + i];
                 inline_exports[i] = .{
                     .name = cf.fn_name,
+                    .attributes = cf.attributes,
                     .sort_idx = .{ .sort = .func, .idx = func_comp_idx[i] },
                 };
             }
@@ -2872,8 +2929,6 @@ fn buildComponentShimFixup(
     const wtypes = wabt.types;
 
     const core_exports = try probeCoreExports(stripped_core);
-    const memory_export_name = core_exports.memory_name orelse return error.MissingCoreExportMemory;
-    const realloc_export_name = core_exports.realloc_name orelse return error.MissingCabiRealloc;
 
     // The shim/fixup path does not yet emit top-level world func
     // externs (`named_func`). Func imports are already rejected before
@@ -3027,6 +3082,8 @@ fn buildComponentShimFixup(
         thread_closure_ty: ctypes.CoreValType = .i32,
         /// For `$root` `[context-get/set-N]`, the parsed context slot/type.
         context_field: ?ContextField = null,
+        /// For non-thread `$root` no-mem intrinsics (`[backpressure-inc]`, etc.).
+        direct_canon: ?ctypes.Canon = null,
         /// Resolved `core_types` index for `thread.new-indirect`'s start func type.
         thread_start_type_idx: u32 = 0,
     };
@@ -3259,8 +3316,16 @@ fn buildComponentShimFixup(
                 });
             } else if (std.mem.startsWith(u8, module, "[context]")) {
                 for (fsrc, 0..) |f, k| {
-                    if (parseContextField(f) == null) return error.UnsupportedAsyncIntrinsic;
-                    fields[k] = .{ .name = f, .is_mem_op = false };
+                    var imp_sig: ?core_imports.FuncSig = null;
+                    for (oi.interface.imports) |im2| {
+                        if (im2.kind != .func) continue;
+                        if (!std.mem.eql(u8, im2.module_name, module)) continue;
+                        if (!std.mem.eql(u8, im2.field_name, f)) continue;
+                        imp_sig = im2.sig;
+                        break;
+                    }
+                    const cf = parseContextField(f, imp_sig) orelse return error.UnsupportedAsyncIntrinsic;
+                    fields[k] = .{ .name = f, .is_mem_op = false, .context_field = cf };
                 }
                 try async_group_list.append(ar, .{
                     .module = module,
@@ -3271,8 +3336,8 @@ fn buildComponentShimFixup(
                 });
             } else if (std.mem.startsWith(u8, module, "[yield]")) {
                 for (fsrc, 0..) |f, k| {
-                    if (!std.mem.eql(u8, f, "yield") and
-                        !std.mem.eql(u8, f, "yield-cancellable"))
+                    // Component Model #716 removed `cancellable` from `thread.yield`.
+                    if (!std.mem.eql(u8, f, "yield"))
                         return error.UnsupportedAsyncIntrinsic;
                     fields[k] = .{ .name = f, .is_mem_op = false };
                 }
@@ -3294,18 +3359,17 @@ fn buildComponentShimFixup(
                         imp_sig = im2.sig;
                         break;
                     }
-                    if (parseThreadField(f)) |ti| {
+                    if (parseThreadField(f, is_root)) |ti| {
                         if (ti == .new_indirect) {
-                            var params: []const wtypes.ValType = &i32x2_params;
-                            var results: []const wtypes.ValType = &i32_results;
-                            var closure_ty: ctypes.CoreValType = .i32;
-                            if (imp_sig) |s| {
-                                if (s.params.len == 2 and s.results.len == 1) {
-                                    params = try ar.dupe(wtypes.ValType, s.params);
-                                    results = try ar.dupe(wtypes.ValType, s.results);
-                                    closure_ty = toCoreValType(s.params[1]) orelse return error.UnsupportedAsyncIntrinsic;
-                                }
-                            }
+                            const tbl = findIndirectFunctionTable(&oi.module) orelse return error.MissingIndirectFunctionTable;
+                            if (tbl.type.elem_type != .funcref) return error.UnsupportedAsyncIntrinsic;
+                            const table_addr_ty: wtypes.ValType = if (tbl.is_table64) .i64 else .i32;
+                            const s = imp_sig orelse return error.UnsupportedAsyncIntrinsic;
+                            if (s.params.len != 2 or s.results.len != 1) return error.UnsupportedAsyncIntrinsic;
+                            if (s.params[0] != table_addr_ty or s.results[0] != .i32) return error.UnsupportedAsyncIntrinsic;
+                            const closure_ty = toContextCoreValType(s.params[1]) orelse return error.UnsupportedAsyncIntrinsic;
+                            const params = try ar.dupe(wtypes.ValType, s.params);
+                            const results = try ar.dupe(wtypes.ValType, s.results);
                             fields[k] = .{
                                 .name = f,
                                 .is_mem_op = true,
@@ -3317,8 +3381,13 @@ fn buildComponentShimFixup(
                             fields[k] = .{ .name = f, .is_mem_op = false };
                         }
                     } else if (is_root) {
-                        const cf = parseRootContextField(f, imp_sig) orelse return error.UnsupportedAsyncIntrinsic;
-                        fields[k] = .{ .name = f, .is_mem_op = false, .context_field = cf };
+                        if (parseRootContextField(f, imp_sig)) |cf| {
+                            fields[k] = .{ .name = f, .is_mem_op = false, .context_field = cf };
+                        } else if (parseRootNoMemCanon(f)) |dc| {
+                            fields[k] = .{ .name = f, .is_mem_op = false, .direct_canon = dc };
+                        } else {
+                            return error.UnsupportedAsyncIntrinsic;
+                        }
                     } else {
                         return error.UnsupportedAsyncIntrinsic;
                     }
@@ -3338,6 +3407,55 @@ fn buildComponentShimFixup(
     } else |_| {}
     const async_groups = try async_group_list.toOwnedSlice(ar);
     const async_memop_count: u32 = @intCast(async_memop_slots.items.len);
+
+    // Determine whether any lowered import, async mem-op, or lifted export
+    // actually requires `$main`'s linear `memory` or `cabi_realloc` export.
+    // Pure cooperative-threading modules using `thread.new-indirect` need only
+    // `__indirect_function_table` and must not fail when memory/realloc are absent.
+    var needs_memory = false;
+    var needs_realloc = false;
+    for (wired_by_shape) |wired| for (wired) |w| {
+        if (w.opts.memory) needs_memory = true;
+        if (w.opts.realloc) needs_realloc = true;
+    };
+    for (async_groups) |grp| {
+        for (grp.fields) |field| {
+            if (!field.is_mem_op) continue;
+            switch (grp.family) {
+                .stream, .future => {
+                    needs_memory = true;
+                    if (grp.elem_raw != null) needs_realloc = true;
+                },
+                .error_context => {
+                    needs_memory = true;
+                    needs_realloc = true;
+                },
+                .waitable_set, .task_return => needs_memory = true,
+                .thread, .root => {},
+                else => {},
+            }
+        }
+    }
+    for (decoded.externs) |ext| {
+        if (!ext.is_export) continue;
+        const lift_res = abi.TypeResolver{
+            .inst_decls = ext.inst_decls,
+            .world_decls = decoded.world_decls,
+        };
+        for (ext.funcs) |fn_ref| {
+            const lo = abi.classifyFuncLift(.{ .func = fn_ref.sig, .resolver = lift_res });
+            if (lo.memory) needs_memory = true;
+            if (lo.realloc) needs_realloc = true;
+        }
+    }
+    const memory_export_name: ?[]const u8 = if (needs_memory)
+        (core_exports.memory_name orelse return error.MissingCoreExportMemory)
+    else
+        null;
+    const realloc_export_name: ?[]const u8 = if (needs_realloc)
+        (core_exports.realloc_name orelse return error.MissingCabiRealloc)
+    else
+        null;
 
     // ── Phase 3: build shim + fixup core wasm bytes. Slots are the
     //    wired imported funcs followed by one trampoline per dtor'd
@@ -4214,7 +4332,7 @@ fn buildComponentShimFixup(
             },
             .context => {
                 for (grp.fields) |*field| {
-                    const cf = parseContextField(field.name) orelse return error.UnsupportedAsyncIntrinsic;
+                    const cf = field.context_field orelse return error.UnsupportedAsyncIntrinsic;
                     const canon: ctypes.Canon = if (cf.is_set)
                         .{ .context_set = .{ .ty = cf.ty, .slot = cf.slot } }
                     else
@@ -4227,10 +4345,7 @@ fn buildComponentShimFixup(
             },
             .yield => {
                 for (grp.fields) |*field| {
-                    const canon: ctypes.Canon = if (std.mem.eql(u8, field.name, "yield-cancellable"))
-                        .{ .thread_yield = true }
-                    else
-                        .{ .thread_yield = false };
+                    const canon: ctypes.Canon = .{ .thread_yield = false };
                     try canons.append(ar, canon);
                     try order.append(ar, .{ .kind = .canon, .start = @intCast(canons.items.len - 1), .count = 1 });
                     field.satisfy_core_idx = core_func_idx;
@@ -4243,13 +4358,15 @@ fn buildComponentShimFixup(
                         field.satisfy_core_idx = async_memop_stub_core_base + field.mem_op_slot;
                         continue;
                     }
-                    const canon: ctypes.Canon = if (field.context_field) |cf|
+                    const canon: ctypes.Canon = if (field.direct_canon) |dc|
+                        dc
+                    else if (field.context_field) |cf|
                         (if (cf.is_set)
                             ctypes.Canon{ .context_set = .{ .ty = cf.ty, .slot = cf.slot } }
                         else
                             ctypes.Canon{ .context_get = .{ .ty = cf.ty, .slot = cf.slot } })
                     else blk: {
-                        const ti = parseThreadField(field.name) orelse return error.UnsupportedAsyncIntrinsic;
+                        const ti = parseThreadField(field.name, grp.family == .root) orelse return error.UnsupportedAsyncIntrinsic;
                         break :blk ti.toDirectCanon() orelse unreachable;
                     };
                     try canons.append(ar, canon);
@@ -4340,24 +4457,28 @@ fn buildComponentShimFixup(
         .count = main_core_inst_idx - shim_inst_idx,
     });
 
-    // ── Phase 4d: alias `memory` + `cabi_realloc` from main —
-    //    these are the canon.lower opts targets.
-    try aliases.append(ar, .{ .instance_export = .{
-        .sort = .{ .core = .memory },
-        .instance_idx = main_core_inst_idx,
-        .name = memory_export_name,
-    } });
-    try Section.appendAlias(&order, ar, aliases.items.len);
-    const memory_core_idx: u32 = 0; // first core-memory we alias
+    // ── Phase 4d: alias `memory` + `cabi_realloc` from main only when needed.
+    const memory_core_idx: u32 = 0; // first core-memory we alias (if needed)
+    if (memory_export_name) |mname| {
+        try aliases.append(ar, .{ .instance_export = .{
+            .sort = .{ .core = .memory },
+            .instance_idx = main_core_inst_idx,
+            .name = mname,
+        } });
+        try Section.appendAlias(&order, ar, aliases.items.len);
+    }
 
-    try aliases.append(ar, .{ .instance_export = .{
-        .sort = .{ .core = .func },
-        .instance_idx = main_core_inst_idx,
-        .name = realloc_export_name,
-    } });
-    try Section.appendAlias(&order, ar, aliases.items.len);
-    const realloc_core_idx: u32 = core_func_idx;
-    core_func_idx += 1;
+    var realloc_core_idx: u32 = 0;
+    if (realloc_export_name) |rname| {
+        try aliases.append(ar, .{ .instance_export = .{
+            .sort = .{ .core = .func },
+            .instance_idx = main_core_inst_idx,
+            .name = rname,
+        } });
+        try Section.appendAlias(&order, ar, aliases.items.len);
+        realloc_core_idx = core_func_idx;
+        core_func_idx += 1;
+    }
 
     // ── Phase 4e: alias the shim's `$imports` table. Used as the
     //    `$imports` import of the fixup module's args bundle.
@@ -4582,6 +4703,7 @@ fn buildComponentShimFixup(
     const CapturedFunc = struct {
         ext_qualified: []const u8,
         fn_name: []const u8,
+        attributes: []const ctypes.ExternNameAttribute = &.{},
         func_type_idx: u32,
         core_func_alias_idx: u32,
         lift_opts: abi.LiftOpts,
@@ -4662,6 +4784,7 @@ fn buildComponentShimFixup(
             try captured_funcs.append(ar, .{
                 .ext_qualified = ext.qualified_name,
                 .fn_name = fn_ref.name,
+                .attributes = fn_ref.attributes,
                 .func_type_idx = func_type_idx,
                 .core_func_alias_idx = cf_idx,
                 .lift_opts = lift_opts,
@@ -4745,6 +4868,7 @@ fn buildComponentShimFixup(
                 const cf = captured_funcs.items[es.start + i];
                 inline_exports[type_count + i] = .{
                     .name = cf.fn_name,
+                    .attributes = cf.attributes,
                     .sort_idx = .{ .sort = .func, .idx = func_comp_idx[i] },
                 };
             }
@@ -7758,11 +7882,9 @@ fn countThreadYieldCanons(loaded: anytype) usize {
 }
 
 test "buildComponent #278: [yield] thread.yield no-mem control canons wire (fast path)" {
-    // thread.yield (binary 0x0c) is a no-memory direct canon carrying a
-    // cancellable flag (field `yield` ⇒ blocking, `yield-cancellable` ⇒
-    // cancellable). It lowers to a core func of type `(func (result i32))`.
-    // With no mem-op intrinsic and no exported destructor the guest stays on
-    // the fast path: a single (main) core module.
+    // thread.yield (binary 0x0c 0x00, after component-model#716) is a no-memory
+    // direct canon lowering to `(func (result i32))`. Historical `yield-cancellable`
+    // is rejected.
     const wit =
         \\package local:p@0.1.0;
         \\
@@ -7778,7 +7900,6 @@ test "buildComponent #278: [yield] thread.yield no-mem control canons wire (fast
         \\(module
         \\  (import "[task-return]local:p/run@0.1.0#run" "task-return" (func (param i32)))
         \\  (import "[yield]" "yield" (func (result i32)))
-        \\  (import "[yield]" "yield-cancellable" (func (result i32)))
         \\  (memory (export "memory") 1)
         \\  (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32) (i32.const 0))
         \\  (func (export "local:p/run@0.1.0#run") (call 0 (i32.const 0)))
@@ -7795,25 +7916,31 @@ test "buildComponent #278: [yield] thread.yield no-mem control canons wire (fast
     const loaded = try loader.load(comp_bytes, arena.allocator());
 
     try testing.expectEqual(@as(usize, 1), loaded.core_modules.len);
-    // `yield` (cancellable=false) + `yield-cancellable` (cancellable=true).
-    try testing.expectEqual(@as(usize, 2), countThreadYieldCanons(loaded));
+    try testing.expectEqual(@as(usize, 1), countThreadYieldCanons(loaded));
 
     var saw_plain = false;
-    var saw_cancellable = false;
     for (loaded.canons) |c| switch (c) {
-        .thread_yield => |cancellable| if (cancellable) {
-            saw_cancellable = true;
-        } else {
+        .thread_yield => |cancellable| {
+            try testing.expect(!cancellable);
             saw_plain = true;
         },
         else => {},
     };
     try testing.expect(saw_plain);
-    try testing.expect(saw_cancellable);
-
     try testing.expect(mainWithArgFor(loaded, "[yield]"));
     try testing.expect(bundleExportsFunc(loaded, "yield"));
-    try testing.expect(bundleExportsFunc(loaded, "yield-cancellable"));
+
+    // Historical `yield-cancellable` is rejected under component-model#716.
+    const bad_wat =
+        \\(module
+        \\  (import "[task-return]local:p/run@0.1.0#run" "task-return" (func (param i32)))
+        \\  (import "[yield]" "yield-cancellable" (func (result i32)))
+        \\  (func (export "local:p/run@0.1.0#run") (call 0 (i32.const 0)))
+        \\)
+    ;
+    const bad_core = try buildCoreFromWat(testing.allocator, bad_wat, wit, "hello");
+    defer testing.allocator.free(bad_core);
+    try testing.expectError(error.UnsupportedAsyncIntrinsic, buildComponent(testing.allocator, bad_core));
 }
 
 test "buildComponent #278: thread.yield also wires through the shim/fixup path" {
@@ -8691,6 +8818,40 @@ test "buildComponent: WASI 0.3.1 map<string, u32> import and export lower/lift w
         if (td == .map) saw_map_type = true;
     }
     try testing.expect(saw_map_type);
+
+    // Verify canon.lower and canon.lift both carry memory + realloc + string-encoding=utf8.
+    var saw_lower = false;
+    var saw_lift = false;
+    for (loaded.canons) |c| switch (c) {
+        .lower => |l| {
+            saw_lower = true;
+            var has_mem = false;
+            var has_realloc = false;
+            var has_utf8 = false;
+            for (l.opts) |opt| switch (opt) {
+                .memory => has_mem = true,
+                .realloc => has_realloc = true,
+                .string_encoding => |se| if (se == .utf8) { has_utf8 = true; },
+                else => {},
+            };
+            try testing.expect(has_mem and has_realloc and has_utf8);
+        },
+        .lift => |l| {
+            saw_lift = true;
+            var has_mem = false;
+            var has_realloc = false;
+            var has_utf8 = false;
+            for (l.opts) |opt| switch (opt) {
+                .memory => has_mem = true,
+                .realloc => has_realloc = true,
+                .string_encoding => |se| if (se == .utf8) { has_utf8 = true; },
+                else => {},
+            };
+            try testing.expect(has_mem and has_realloc and has_utf8);
+        },
+        else => {},
+    };
+    try testing.expect(saw_lower and saw_lift);
 }
 
 test "buildComponent: WASI 0.3.1 implements and @external-id attributes propagate to component" {
@@ -8739,4 +8900,176 @@ test "buildComponent: WASI 0.3.1 implements and @external-id attributes propagat
     try testing.expectEqual(@as(usize, 2), loaded.exports[0].attributes.len);
     try testing.expectEqualStrings("local:kv/store@0.1.0", loaded.exports[0].attributes[0].implements);
     try testing.expectEqualStrings("out-store", loaded.exports[0].attributes[1].external_id);
+}
+
+test "buildComponent: memory-free pure-threading core module wires thread.new-indirect without memory/cabi_realloc" {
+    const wit =
+        \\package local:p@0.1.0;
+        \\interface run {
+        \\    run: async func() -> result;
+        \\}
+        \\world hello {
+        \\    export run;
+        \\}
+    ;
+    const wat =
+        \\(module
+        \\  (import "[task-return]local:p/run@0.1.0#run" "task-return" (func $tr (param i32)))
+        \\  (import "$root" "[thread-index]" (func $ti (result i32)))
+        \\  (import "$root" "[thread-new-indirect-v0]" (func $tn (param i32 i32) (result i32)))
+        \\  (import "$root" "[backpressure-inc]" (func $bp))
+        \\  (import "$root" "[waitable-set-new]" (func $wsn (result i32)))
+        \\  (table (export "__indirect_function_table") 1 1 funcref)
+        \\  (elem (i32.const 0) func $start)
+        \\  (func $start (param i32))
+        \\  (func (export "local:p/run@0.1.0#run")
+        \\    (call $bp)
+        \\    (drop (call $wsn))
+        \\    (drop (call $tn (i32.const 0) (call $ti)))
+        \\    (call $tr (i32.const 0)))
+        \\)
+    ;
+    const core = try buildCoreFromWat(testing.allocator, wat, wit, "hello");
+    defer testing.allocator.free(core);
+
+    const comp_bytes = try buildComponent(testing.allocator, core);
+    defer testing.allocator.free(comp_bytes);
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const loaded = try loader.load(comp_bytes, arena.allocator());
+
+    var saw_tni = false;
+    var saw_bp = false;
+    var saw_wsn = false;
+    for (loaded.canons) |c| switch (c) {
+        .thread_new_indirect => saw_tni = true,
+        .backpressure_inc => saw_bp = true,
+        .waitable_set_new => saw_wsn = true,
+        else => {},
+    };
+    try testing.expect(saw_tni and saw_bp and saw_wsn);
+    // No memory or cabi_realloc alias should be emitted for a memory-free threading module.
+    for (loaded.aliases) |a| switch (a) {
+        .instance_export => |ie| {
+            try testing.expect(!(ie.sort == .core and ie.sort.core == .memory));
+            try testing.expect(!std.mem.eql(u8, ie.name, "cabi_realloc"));
+        },
+        else => {},
+    };
+}
+
+test "buildComponent: rejects invalid thread.new-indirect sig, non-funcref table, and invalid context slot/ty" {
+    const wit =
+        \\package local:p@0.1.0;
+        \\interface run {
+        \\    run: async func() -> result;
+        \\}
+        \\world hello {
+        \\    export run;
+        \\}
+    ;
+
+    // Non-funcref __indirect_function_table must fail.
+    const bad_tbl_wat =
+        \\(module
+        \\  (import "[task-return]local:p/run@0.1.0#run" "task-return" (func (param i32)))
+        \\  (import "[thread]" "new-indirect" (func (param i32 i32) (result i32)))
+        \\  (table (export "__indirect_function_table") 1 1 externref)
+        \\  (func (export "local:p/run@0.1.0#run") (call 0 (i32.const 0)))
+        \\)
+    ;
+    const bad_tbl_core = try buildCoreFromWat(testing.allocator, bad_tbl_wat, wit, "hello");
+    defer testing.allocator.free(bad_tbl_core);
+    try testing.expectError(error.UnsupportedAsyncIntrinsic, buildComponent(testing.allocator, bad_tbl_core));
+
+    // Wrong thread.new-indirect signature (i64 return instead of i32) must fail.
+    const bad_sig_wat =
+        \\(module
+        \\  (import "[task-return]local:p/run@0.1.0#run" "task-return" (func (param i32)))
+        \\  (import "[thread]" "new-indirect" (func (param i32 i32) (result i64)))
+        \\  (table (export "__indirect_function_table") 1 1 funcref)
+        \\  (func (export "local:p/run@0.1.0#run") (call 0 (i32.const 0)))
+        \\)
+    ;
+    const bad_sig_core = try buildCoreFromWat(testing.allocator, bad_sig_wat, wit, "hello");
+    defer testing.allocator.free(bad_sig_core);
+    try testing.expectError(error.UnsupportedAsyncIntrinsic, buildComponent(testing.allocator, bad_sig_core));
+
+    // Context slot >= 2 must fail.
+    const bad_slot_wat =
+        \\(module
+        \\  (import "[task-return]local:p/run@0.1.0#run" "task-return" (func (param i32)))
+        \\  (import "$root" "[context-get-2]" (func (result i32)))
+        \\  (func (export "local:p/run@0.1.0#run") (call 0 (i32.const 0)))
+        \\)
+    ;
+    const bad_slot_core = try buildCoreFromWat(testing.allocator, bad_slot_wat, wit, "hello");
+    defer testing.allocator.free(bad_slot_core);
+    try testing.expectError(error.UnsupportedAsyncIntrinsic, buildComponent(testing.allocator, bad_slot_core));
+
+    // Context f32 type must fail.
+    const bad_ctx_ty_wat =
+        \\(module
+        \\  (import "[task-return]local:p/run@0.1.0#run" "task-return" (func (param i32)))
+        \\  (import "[context]" "get-f32-0" (func (result f32)))
+        \\  (func (export "local:p/run@0.1.0#run") (call 0 (i32.const 0)))
+        \\)
+    ;
+    const bad_ctx_ty_core = try buildCoreFromWat(testing.allocator, bad_ctx_ty_wat, wit, "hello");
+    defer testing.allocator.free(bad_ctx_ty_core);
+    try testing.expectError(error.UnsupportedAsyncIntrinsic, buildComponent(testing.allocator, bad_ctx_ty_core));
+}
+
+test "buildComponent: propagates interface-member @external-id on fast-path import and export" {
+    const wit =
+        \\package local:attr@0.1.0;
+        \\interface api {
+        \\    @external-id("api.ping")
+        \\    ping: func(x: u32) -> u32;
+        \\}
+        \\world app {
+        \\    import api;
+        \\    export api;
+        \\}
+    ;
+    const wat =
+        \\(module
+        \\  (import "local:attr/api@0.1.0" "ping" (func $p (param i32) (result i32)))
+        \\  (func (export "local:attr/api@0.1.0#ping") (param i32) (result i32)
+        \\    (call $p (local.get 0)))
+        \\)
+    ;
+    const core = try buildCoreFromWat(testing.allocator, wat, wit, "app");
+    defer testing.allocator.free(core);
+
+    const comp_bytes = try buildComponent(testing.allocator, core);
+    defer testing.allocator.free(comp_bytes);
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const loaded = try loader.load(comp_bytes, arena.allocator());
+
+    // Check imported instance type carries @external-id("api.ping") on func export.
+    const imp_td = loaded.types[loaded.imports[0].desc.instance];
+    var saw_imp_attr = false;
+    for (imp_td.instance.decls) |d| switch (d) {
+        .@"export" => |e| if (std.mem.eql(u8, e.name, "ping") and e.attributes.len == 1 and std.mem.eql(u8, e.attributes[0].external_id, "api.ping")) {
+            saw_imp_attr = true;
+        },
+        else => {},
+    };
+    try testing.expect(saw_imp_attr);
+
+    // Check exported inline instance carries @external-id("api.ping") on func export.
+    var saw_exp_attr = false;
+    for (loaded.instances) |inst| switch (inst) {
+        .exports => |exps| for (exps) |e| {
+            if (std.mem.eql(u8, e.name, "ping") and e.attributes.len == 1 and std.mem.eql(u8, e.attributes[0].external_id, "api.ping")) {
+                saw_exp_attr = true;
+            }
+        },
+        else => {},
+    };
+    try testing.expect(saw_exp_attr);
 }

@@ -692,7 +692,8 @@ pub fn classifyFuncLift(ftr: FuncTypeRef) LiftOpts {
         .memory = need_memory,
         .realloc = params_need_realloc,
         .string_encoding = any_string,
-        .needs_post_return = results_need_cleanup,
+        // Async exports return via `task.return` and forbid `post-return` on `canon lift`.
+        .needs_post_return = !ft.is_async and results_need_cleanup,
     };
 }
 
@@ -759,6 +760,13 @@ pub fn lowerCoreSig(
             .params = try params.toOwnedSlice(arena),
             .results = try arena.dupe(wtypes.ValType, &.{.i32}),
         };
+    }
+
+    if (params.items.len > MAX_FLAT_PARAMS) {
+        // Sync lower: params exceeding MAX_FLAT_PARAMS spill to a single
+        // caller-allocated pointer before any indirect result pointer.
+        params.clearRetainingCapacity();
+        try params.append(arena, .i32);
     }
 
     if (results.items.len > MAX_FLAT_RESULTS) {
@@ -1343,4 +1351,50 @@ test "lowerCoreSig: result with option<u64>-bearing variant widens joined slot t
     try testing.expectEqual(@as(usize, want.len), sig.params.len);
     try testing.expectEqual(@as(usize, 0), sig.results.len);
     for (want, 0..) |w, idx| try testing.expectEqual(w, sig.params[idx]);
+}
+
+test "classifyFuncLift: async func with map<string, u32> result never requests post-return" {
+    const decls = [_]ctypes.Decl{
+        .{ .type = .{ .map = .{ .key = .string, .value = .u32 } } },
+    };
+    const resolver = TypeResolver{ .inst_decls = &decls, .world_decls = &.{} };
+    const ft = ctypes.FuncType{
+        .params = &.{},
+        .results = .{ .unnamed = .{ .type_idx = 0 } },
+        .is_async = true,
+    };
+    const lo = classifyFuncLift(.{ .func = ft, .resolver = resolver });
+    try std.testing.expect(lo.memory);
+    try std.testing.expect(lo.string_encoding);
+    try std.testing.expect(!lo.needs_post_return);
+}
+
+test "lowerCoreSig: sync func with >16 flat params (9 map<string, u32>) spills params to i32 before retptr" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+
+    const decls = [_]ctypes.Decl{
+        .{ .type = .{ .map = .{ .key = .string, .value = .u32 } } },
+    };
+    const resolver = TypeResolver{ .inst_decls = &decls, .world_decls = &.{} };
+    const params = [_]ctypes.NamedValType{
+        .{ .name = "p0", .type = .{ .type_idx = 0 } },
+        .{ .name = "p1", .type = .{ .type_idx = 0 } },
+        .{ .name = "p2", .type = .{ .type_idx = 0 } },
+        .{ .name = "p3", .type = .{ .type_idx = 0 } },
+        .{ .name = "p4", .type = .{ .type_idx = 0 } },
+        .{ .name = "p5", .type = .{ .type_idx = 0 } },
+        .{ .name = "p6", .type = .{ .type_idx = 0 } },
+        .{ .name = "p7", .type = .{ .type_idx = 0 } },
+        .{ .name = "p8", .type = .{ .type_idx = 0 } },
+    };
+    const ft = ctypes.FuncType{
+        .params = &params,
+        .results = .{ .unnamed = .{ .type_idx = 0 } },
+        .is_async = false,
+    };
+    const sig = try lowerCoreSig(ar, .{ .func = ft, .resolver = resolver });
+    try std.testing.expectEqualSlices(wtypes.ValType, &.{ .i32, .i32 }, sig.params);
+    try std.testing.expectEqual(@as(usize, 0), sig.results.len);
 }
