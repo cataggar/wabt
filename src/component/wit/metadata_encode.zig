@@ -267,21 +267,44 @@ pub fn encodeWorldFromResolverWithDiag(
                 if (ext == .named_func) {
                     const nf = ext.named_func;
                     const func_type_idx = try lowerWorldFunc(ar, &world_decls, &world_type_idx, nf.func);
+                    const attrs = try buildExternAttributes(ar, null, nf.external_id);
                     if (is_export) {
                         try world_decls.append(ar, .{ .@"export" = .{
                             .name = nf.name,
                             .desc = .{ .func = func_type_idx },
+                            .attributes = attrs,
                         } });
                     } else {
                         try world_decls.append(ar, .{ .import = .{
                             .name = nf.name,
                             .desc = .{ .func = func_type_idx },
+                            .attributes = attrs,
                         } });
                     }
                     continue;
                 }
 
                 const iface_name = qualifiedName(ar, ext, pkg_id) catch return error.InvalidWit;
+                const impl_qname: ?[]const u8 = switch (ext) {
+                    .named_interface_ref => |nir| blk: {
+                        const lk = resolver.findInterfaceWithPkgCtx(nir.ref, pkg_id) orelse
+                            return failUnknownInterface(allocator, diag, nir.ref, world_name);
+                        break :blk try formatQualifiedName(
+                            ar,
+                            lk.pkg.namespace,
+                            lk.pkg.name,
+                            nir.ref.name,
+                            lk.pkg.version,
+                        );
+                    },
+                    else => null,
+                };
+                const ext_id_opt: ?[]const u8 = switch (ext) {
+                    .named_interface => |ni| ni.external_id,
+                    .named_interface_ref => |nir| nir.external_id,
+                    else => null,
+                };
+                const attrs = try buildExternAttributes(ar, impl_qname, ext_id_opt);
                 // Type aliases this interface defines that another
                 // interface pulls in via `use <this>.{T};` must be
                 // surfaced as exports of this interface's instance type
@@ -305,11 +328,13 @@ pub fn encodeWorldFromResolverWithDiag(
                     try world_decls.append(ar, .{ .@"export" = .{
                         .name = iface_name,
                         .desc = desc,
+                        .attributes = attrs,
                     } });
                 } else {
                     try world_decls.append(ar, .{ .import = .{
                         .name = iface_name,
                         .desc = desc,
+                        .attributes = attrs,
                     } });
                 }
                 const imported_inst_idx = inst_idx;
@@ -415,16 +440,129 @@ const TypeScope = []const ?*const ctypes.TypeDef;
 /// instance-type body.
 fn validateNoBorrowInAsyncOrResults(ar: Allocator, types: []const ctypes.TypeDef) EncodeError!void {
     for (types) |td| switch (td) {
-        .component => |c| try walkBodyForBorrow(ar, c.decls),
-        .instance => |i| try walkBodyForBorrow(ar, i.decls),
+        .component => |c| try walkBodyForBorrow(ar, c.decls, &.{}),
+        .instance => |i| try walkBodyForBorrow(ar, i.decls, &.{}),
         else => {},
     };
 }
 
+const ScopedTypeDef = struct {
+    td: ctypes.TypeDef,
+    decls: []const ctypes.Decl,
+    outer_decls: []const ctypes.Decl,
+};
+
+fn findInstanceBodyInDecls(
+    decls: []const ctypes.Decl,
+    outer_decls: []const ctypes.Decl,
+    target_inst: u32,
+    depth: u32,
+) ?[]const ctypes.Decl {
+    if (depth >= 32) return null;
+    var inst_cursor: u32 = 0;
+    for (decls) |d| switch (d) {
+        .import => |im| if (im.desc == .instance) {
+            if (inst_cursor == target_inst) {
+                const resolved = resolveTypeSlot(decls, outer_decls, im.desc.instance, depth + 1) orelse return null;
+                return if (resolved.td == .instance) resolved.td.instance.decls else null;
+            }
+            inst_cursor += 1;
+        },
+        .@"export" => |ex| if (ex.desc == .instance) {
+            if (inst_cursor == target_inst) {
+                const resolved = resolveTypeSlot(decls, outer_decls, ex.desc.instance, depth + 1) orelse return null;
+                return if (resolved.td == .instance) resolved.td.instance.decls else null;
+            }
+            inst_cursor += 1;
+        },
+        .alias => |a| {
+            const sort = switch (a) {
+                .instance_export => |ie| ie.sort,
+                .outer => |o| o.sort,
+            };
+            if (sort == .instance) inst_cursor += 1;
+        },
+        else => {},
+    };
+    return null;
+}
+
+/// Resolve a component-type slot `target` within `decls`, following `.eq`
+/// bounds, `.outer` aliases into `outer_decls`, and `.instance_export`
+/// aliases into imported/exported instance bodies in `decls`.
+fn resolveTypeSlot(
+    decls: []const ctypes.Decl,
+    outer_decls: []const ctypes.Decl,
+    target: u32,
+    depth: u32,
+) ?ScopedTypeDef {
+    if (depth >= 32) return null;
+    var cursor: u32 = 0;
+    for (decls) |d| {
+        switch (d) {
+            .type => |td| {
+                if (cursor == target) return .{ .td = td, .decls = decls, .outer_decls = outer_decls };
+                cursor += 1;
+            },
+            .core_type => {},
+            .alias => |a| switch (a) {
+                .instance_export => |ie| if (ie.sort == .type) {
+                    if (cursor == target) {
+                        const inst_decls = findInstanceBodyInDecls(decls, outer_decls, ie.instance_idx, depth + 1) orelse return null;
+                        for (inst_decls) |id| switch (id) {
+                            .@"export" => |ex| if (ex.desc == .type and std.mem.eql(u8, ex.name, ie.name)) {
+                                return switch (ex.desc.type) {
+                                    .eq => |j| resolveTypeSlot(inst_decls, decls, j, depth + 1),
+                                    .sub_resource => .{ .td = .{ .resource = .{} }, .decls = inst_decls, .outer_decls = decls },
+                                };
+                            },
+                            else => {},
+                        };
+                        return null;
+                    }
+                    cursor += 1;
+                },
+                .outer => |o| if (o.sort == .type) {
+                    if (cursor == target) {
+                        if (o.outer_count == 0) return resolveTypeSlot(decls, outer_decls, o.idx, depth + 1);
+                        if (o.outer_count == 1) return resolveTypeSlot(outer_decls, &.{}, o.idx, depth + 1);
+                        return null;
+                    }
+                    cursor += 1;
+                },
+            },
+            .import => |im| if (im.desc == .type) {
+                if (cursor == target) {
+                    return switch (im.desc.type) {
+                        .eq => |j| resolveTypeSlot(decls, outer_decls, j, depth + 1),
+                        .sub_resource => .{ .td = .{ .resource = .{} }, .decls = decls, .outer_decls = outer_decls },
+                    };
+                }
+                cursor += 1;
+            },
+            .@"export" => |ex| if (ex.desc == .type) {
+                if (cursor == target) {
+                    return switch (ex.desc.type) {
+                        .eq => |j| resolveTypeSlot(decls, outer_decls, j, depth + 1),
+                        .sub_resource => .{ .td = .{ .resource = .{} }, .decls = decls, .outer_decls = outer_decls },
+                    };
+                }
+                cursor += 1;
+            },
+        }
+    }
+    return null;
+}
+
 /// Walk one component-type / instance-type body: build its type-index map, then
-/// check every `stream`/`future` element and function result, recursing into
-/// nested component/instance bodies (each a fresh scope).
-fn walkBodyForBorrow(ar: Allocator, decls: []const ctypes.Decl) EncodeError!void {
+/// check every `stream`/`future` element, function result, and `map<K, V>`
+/// key/value rule, recursing into nested component/instance bodies with
+/// `decls` as their enclosing scope so cross-interface aliases resolve.
+fn walkBodyForBorrow(
+    ar: Allocator,
+    decls: []const ctypes.Decl,
+    outer_decls: []const ctypes.Decl,
+) EncodeError!void {
     var map: std.ArrayListUnmanaged(?*const ctypes.TypeDef) = .empty;
     for (decls) |*d| {
         switch (d.*) {
@@ -457,10 +595,92 @@ fn walkBodyForBorrow(ar: Allocator, decls: []const ctypes.Decl) EncodeError!void
             },
             .future => |fut| if (fut.element) |e| try checkValTypeRootForBorrow(ar, scope, e),
             .stream => |s| if (s.element) |e| try checkValTypeRootForBorrow(ar, scope, e),
-            .component => |c| try walkBodyForBorrow(ar, c.decls),
-            .instance => |i| try walkBodyForBorrow(ar, i.decls),
+            .map => |m| {
+                try checkMapKeyType(decls, outer_decls, m.key);
+                try checkValTypeForHandle(decls, outer_decls, m.value, 0);
+            },
+            .component => |c| try walkBodyForBorrow(ar, c.decls, decls),
+            .instance => |i| try walkBodyForBorrow(ar, i.decls, decls),
             else => {},
         }
+    }
+}
+
+/// Validate Component Model `<keytype>` restriction for `map<K, V>` (WASI 0.3.1):
+/// key must resolve (including through cross-interface aliases) to
+/// `bool|s8|u8|s16|u16|s32|u32|s64|u64|char|string`.
+fn checkMapKeyType(
+    decls: []const ctypes.Decl,
+    outer_decls: []const ctypes.Decl,
+    vt: ctypes.ValType,
+) EncodeError!void {
+    var cur = vt;
+    var cur_decls = decls;
+    var cur_outer = outer_decls;
+    var depth: u32 = 0;
+    while (depth < 32) : (depth += 1) {
+        switch (cur) {
+            .bool, .s8, .u8, .s16, .u16, .s32, .u32, .s64, .u64, .char, .string => return,
+            .type_idx => |i| {
+                const resolved = resolveTypeSlot(cur_decls, cur_outer, i, 0) orelse return error.InvalidWit;
+                cur_decls = resolved.decls;
+                cur_outer = resolved.outer_decls;
+                switch (resolved.td) {
+                    .val => |inner| cur = inner,
+                    else => return error.InvalidWit,
+                }
+            },
+            else => return error.InvalidWit,
+        }
+    }
+    return error.InvalidWit;
+}
+
+/// Validate Component Model map value restriction (wasm-tools#2791):
+/// a map's value type cannot transitively contain any handle (`own`, `borrow`,
+/// `resource`, `future`, `stream`, or `error-context`), including through
+/// cross-interface `use`d records, variants, or aliases.
+fn checkValTypeForHandle(
+    decls: []const ctypes.Decl,
+    outer_decls: []const ctypes.Decl,
+    vt: ctypes.ValType,
+    depth: u32,
+) EncodeError!void {
+    if (depth >= 32) return error.InvalidWit;
+    switch (vt) {
+        .own, .borrow, .error_context => return error.InvalidWit,
+        .type_idx, .record, .variant, .list, .map, .tuple, .flags, .enum_, .option, .result => |i| {
+            const resolved = resolveTypeSlot(decls, outer_decls, i, 0) orelse return error.InvalidWit;
+            try checkTypeDefForHandle(resolved.decls, resolved.outer_decls, resolved.td, depth + 1);
+        },
+        else => {},
+    }
+}
+
+fn checkTypeDefForHandle(
+    decls: []const ctypes.Decl,
+    outer_decls: []const ctypes.Decl,
+    td: ctypes.TypeDef,
+    depth: u32,
+) EncodeError!void {
+    if (depth >= 32) return error.InvalidWit;
+    switch (td) {
+        .resource, .future, .stream => return error.InvalidWit,
+        .val => |v| try checkValTypeForHandle(decls, outer_decls, v, depth),
+        .record => |r| for (r.fields) |f| try checkValTypeForHandle(decls, outer_decls, f.type, depth),
+        .variant => |v| for (v.cases) |c| if (c.type) |t| try checkValTypeForHandle(decls, outer_decls, t, depth),
+        .list => |l| try checkValTypeForHandle(decls, outer_decls, l.element, depth),
+        .map => |m| {
+            try checkValTypeForHandle(decls, outer_decls, m.key, depth);
+            try checkValTypeForHandle(decls, outer_decls, m.value, depth);
+        },
+        .tuple => |t| for (t.fields) |f| try checkValTypeForHandle(decls, outer_decls, f, depth),
+        .option => |o| try checkValTypeForHandle(decls, outer_decls, o.inner, depth),
+        .result => |r| {
+            if (r.ok) |ok| try checkValTypeForHandle(decls, outer_decls, ok, depth);
+            if (r.err) |e| try checkValTypeForHandle(decls, outer_decls, e, depth);
+        },
+        else => {},
     }
 }
 
@@ -480,7 +700,7 @@ fn checkValTypeForBorrow(
     switch (vt) {
         .borrow => return error.InvalidWit,
         // Every index-carrying valtype references a type slot in this scope.
-        .type_idx, .record, .variant, .list, .tuple, .flags, .enum_, .option, .result => |i| {
+        .type_idx, .record, .variant, .list, .map, .tuple, .flags, .enum_, .option, .result => |i| {
             if (@as(usize, i) >= scope.len) return;
             if ((try visited.getOrPut(ar, i)).found_existing) return;
             const td = scope[@as(usize, i)] orelse return;
@@ -502,6 +722,10 @@ fn checkTypeDefForBorrow(
         .record => |r| for (r.fields) |f| try checkValTypeForBorrow(ar, scope, f.type, visited),
         .variant => |v| for (v.cases) |c| if (c.type) |t| try checkValTypeForBorrow(ar, scope, t, visited),
         .list => |l| try checkValTypeForBorrow(ar, scope, l.element, visited),
+        .map => |m| {
+            try checkValTypeForBorrow(ar, scope, m.key, visited);
+            try checkValTypeForBorrow(ar, scope, m.value, visited);
+        },
         .tuple => |t| for (t.fields) |f| try checkValTypeForBorrow(ar, scope, f, visited),
         .option => |o| try checkValTypeForBorrow(ar, scope, o.inner, visited),
         .result => |r| {
@@ -531,6 +755,7 @@ fn collectUseRequests(
 ) EncodeError!void {
     const ref = switch (we) {
         .interface_ref => |ir| ir.ref,
+        .named_interface_ref => |nir| nir.ref,
         else => return,
     };
     const lookup = resolver.findInterfaceWithPkg(ref) orelse {
@@ -707,6 +932,7 @@ fn typeAllDepsBound(t: ast.Type, bound: std.StringHashMapUnmanaged(void), self_n
     return switch (t) {
         .bool, .u8, .u16, .u32, .u64, .s8, .s16, .s32, .s64, .f32, .f64, .char, .string => true,
         .list => |inner| typeAllDepsBound(inner.*, bound, self_name),
+        .map => |m| typeAllDepsBound(m.key.*, bound, self_name) and typeAllDepsBound(m.value.*, bound, self_name),
         .option => |inner| typeAllDepsBound(inner.*, bound, self_name),
         .result => |r| blk: {
             if (r.ok) |t2| if (!typeAllDepsBound(t2.*, bound, self_name)) break :blk false;
@@ -759,11 +985,59 @@ fn expandWorldItems(
 
                 for (inner.items) |inner_item| {
                     const renamed = applyWithRenames(inner_item, inc.with);
-                    try out.append(ar, renamed);
+                    try out.append(ar, qualifyWorldItem(renamed, target.pkg));
                 }
             },
         }
     }
+}
+
+fn qualifyWorldItem(item: ast.WorldItem, pkg: ast.PackageId) ast.WorldItem {
+    return switch (item) {
+        .import => |we| .{ .import = qualifyExtern(we, pkg) },
+        .@"export" => |we| .{ .@"export" = qualifyExtern(we, pkg) },
+        else => item,
+    };
+}
+
+fn buildExternAttributes(
+    ar: Allocator,
+    implements: ?[]const u8,
+    external_id: ?[]const u8,
+) EncodeError![]const ctypes.ExternNameAttribute {
+    const count: usize = @as(usize, if (implements != null) 1 else 0) +
+        @as(usize, if (external_id != null) 1 else 0);
+    if (count == 0) return &.{};
+    const attrs = try ar.alloc(ctypes.ExternNameAttribute, count);
+    var idx: usize = 0;
+    if (implements) |imp| {
+        attrs[idx] = .{ .implements = imp };
+        idx += 1;
+    }
+    if (external_id) |eid| {
+        attrs[idx] = .{ .external_id = eid };
+        idx += 1;
+    }
+    return attrs;
+}
+
+fn qualifyExtern(we: ast.WorldExtern, pkg: ast.PackageId) ast.WorldExtern {
+    return switch (we) {
+        .interface_ref => |ir| if (ir.ref.package == null)
+            .{ .interface_ref = .{ .docs = ir.docs, .ref = .{ .package = pkg, .name = ir.ref.name } } }
+        else
+            we,
+        .named_interface_ref => |nir| if (nir.ref.package == null)
+            .{ .named_interface_ref = .{
+                .docs = nir.docs,
+                .name = nir.name,
+                .ref = .{ .package = pkg, .name = nir.ref.name },
+                .external_id = nir.external_id,
+            } }
+        else
+            we,
+        else => we,
+    };
 }
 
 fn applyWithRenames(item: ast.WorldItem, mapping: []const ast.UseName) ast.WorldItem {
@@ -790,14 +1064,16 @@ fn externShortName(we: ast.WorldExtern) ?[]const u8 {
     return switch (we) {
         .named_func => |nf| nf.name,
         .named_interface => |ni| ni.name,
+        .named_interface_ref => |nir| nir.name,
         .interface_ref => |ir| if (ir.ref.package == null) ir.ref.name else null,
     };
 }
 
 fn setExternShortName(we: ast.WorldExtern, new_name: []const u8) ast.WorldExtern {
     return switch (we) {
-        .named_func => |nf| .{ .named_func = .{ .docs = nf.docs, .name = new_name, .func = nf.func } },
-        .named_interface => |ni| .{ .named_interface = .{ .docs = ni.docs, .name = new_name, .items = ni.items } },
+        .named_func => |nf| .{ .named_func = .{ .docs = nf.docs, .name = new_name, .func = nf.func, .external_id = nf.external_id } },
+        .named_interface => |ni| .{ .named_interface = .{ .docs = ni.docs, .name = new_name, .items = ni.items, .external_id = ni.external_id } },
+        .named_interface_ref => |nir| .{ .named_interface_ref = .{ .docs = nir.docs, .name = new_name, .ref = nir.ref, .external_id = nir.external_id } },
         .interface_ref => |ir| .{ .interface_ref = .{ .docs = ir.docs, .ref = .{ .package = ir.ref.package, .name = new_name } } },
     };
 }
@@ -826,7 +1102,8 @@ fn addImplicitImports(
     const original = try items.toOwnedSlice(ar);
     items.* = .empty;
 
-    var seen = std.StringHashMapUnmanaged(void).empty;
+    var seen_imports = std.StringHashMapUnmanaged(void).empty;
+    var seen_exports = std.StringHashMapUnmanaged(void).empty;
 
     const Helper = struct {
         fn visit(
@@ -834,12 +1111,14 @@ fn addImplicitImports(
             res: wit_resolver.Resolver,
             ctx: ast.PackageId,
             out: *std.ArrayListUnmanaged(ast.WorldItem),
-            visited: *std.StringHashMapUnmanaged(void),
+            imports_seen: *std.StringHashMapUnmanaged(void),
+            exports_seen: *std.StringHashMapUnmanaged(void),
             item: ast.WorldItem,
             enc_gpa: Allocator,
             enc_diag: ?*EncodeDiagnostic,
             enc_world: []const u8,
         ) EncodeError!void {
+            const is_export = item == .@"export";
             const we = switch (item) {
                 .import, .@"export" => |w| w,
                 else => {
@@ -847,18 +1126,30 @@ fn addImplicitImports(
                     return;
                 },
             };
+            const dir_seen = if (is_export) exports_seen else imports_seen;
+            const is_plain_name = we != .interface_ref;
+            const qn = qualifiedName(arena, we, ctx) catch return error.InvalidWit;
+            if (is_plain_name) {
+                // WIT.md: plain names cannot be auto-deduplicated; duplicates
+                // in the same direction (import or export) are a conflict.
+                if (dir_seen.contains(qn)) return error.InvalidWit;
+                try dir_seen.put(arena, qn, {});
+            } else {
+                if (dir_seen.contains(qn)) return;
+                try dir_seen.put(arena, qn, {});
+            }
+
             const ref = switch (we) {
                 .interface_ref => |ir| ir.ref,
+                .named_interface_ref => |nir| nir.ref,
                 else => {
                     try out.append(arena, item);
                     return;
                 },
             };
-            const qn = qualifiedName(arena, we, ctx) catch return error.InvalidWit;
-            if (visited.contains(qn)) return;
-            try visited.put(arena, qn, {});
 
-            // Recurse on the iface's `use` source ifaces first.
+            // Recurse on the iface's `use` source ifaces first (always as
+            // synthesized imports so their types are available in the world).
             const lookup = res.findInterfaceWithPkgCtx(ref, ctx) orelse {
                 const world_ctx = std.fmt.allocPrint(arena, "world '{s}'", .{enc_world}) catch enc_world;
                 return failUnknownInterface(enc_gpa, enc_diag, ref, world_ctx);
@@ -875,7 +1166,7 @@ fn addImplicitImports(
                     u.from.name,
                     src_lookup.pkg.version,
                 );
-                if (visited.contains(src_qn)) continue;
+                if (imports_seen.contains(src_qn)) continue;
                 const synth: ast.WorldExtern = .{ .interface_ref = .{
                     .docs = "",
                     .ref = .{
@@ -887,14 +1178,14 @@ fn addImplicitImports(
                         .name = u.from.name,
                     },
                 } };
-                try visit(arena, res, ctx, out, visited, .{ .import = synth }, enc_gpa, enc_diag, enc_world);
+                try visit(arena, res, ctx, out, imports_seen, exports_seen, .{ .import = synth }, enc_gpa, enc_diag, enc_world);
             }
             try out.append(arena, item);
         }
     };
 
     for (original) |it| {
-        try Helper.visit(ar, resolver, ctx_pkg, items, &seen, it, gpa, diag, world_name);
+        try Helper.visit(ar, resolver, ctx_pkg, items, &seen_imports, &seen_exports, it, gpa, diag, world_name);
     }
 }
 
@@ -919,6 +1210,7 @@ fn qualifiedName(
         // qualifier). See the module doc comment + README for the
         // named_interface / named_func naming convention.
         .named_interface => |ni| try ar.dupe(u8, ni.name),
+        .named_interface_ref => |nir| try ar.dupe(u8, nir.name),
         .named_func => |nf| try ar.dupe(u8, nf.name),
     };
 }
@@ -1002,8 +1294,12 @@ fn buildInterfaceBody(
     world_name: []const u8,
 ) EncodeError![]const ctypes.Decl {
     switch (ext) {
-        .interface_ref => |ir| {
-            const ref = ir.ref;
+        .interface_ref, .named_interface_ref => {
+            const ref = switch (ext) {
+                .interface_ref => |ir| ir.ref,
+                .named_interface_ref => |nir| nir.ref,
+                else => unreachable,
+            };
             // Resolve the interface body across packages: same-package
             // refs (no `pkg/` qualifier) hit the main doc;
             // `<ns>:<pkg>/<iface>[@<ver>]` refs traverse the deps
@@ -1101,7 +1397,7 @@ fn buildInterfaceBodyFromItems(
 
     for (sorted_items) |it| {
         switch (it) {
-            .func => |f| try builder.emitFuncExport(f.name, f.func, null),
+            .func => |f| try builder.emitFuncExportWithExternalId(f.name, f.func, null, f.external_id),
             .type => |td| switch (td.kind) {
                 .alias => |inner| {
                     const vt = try builder.lowerType(inner);
@@ -1133,7 +1429,7 @@ fn buildInterfaceBodyFromItems(
                         lowered[i] = .{ .name = f.name, .type = try builder.lowerType(f.type) };
                     }
                     const body_vt = try builder.appendCompound(.{ .record = .{ .fields = lowered } });
-                    try builder.exportNamedType(td.name, body_vt.type_idx);
+                    try builder.exportNamedTypeWithExternalId(td.name, body_vt.type_idx, td.external_id);
                 },
                 .variant => |cases| {
                     const lowered = try ar.alloc(ctypes.Case, cases.len);
@@ -1145,31 +1441,23 @@ fn buildInterfaceBodyFromItems(
                         lowered[i] = .{ .name = c.name, .type = payload };
                     }
                     const body_vt = try builder.appendCompound(.{ .variant = .{ .cases = lowered } });
-                    try builder.exportNamedType(td.name, body_vt.type_idx);
+                    try builder.exportNamedTypeWithExternalId(td.name, body_vt.type_idx, td.external_id);
                 },
                 .@"enum" => |names| {
                     const body_vt = try builder.appendCompound(.{ .enum_ = .{ .names = names } });
-                    try builder.exportNamedType(td.name, body_vt.type_idx);
+                    try builder.exportNamedTypeWithExternalId(td.name, body_vt.type_idx, td.external_id);
                 },
                 .flags => |names| {
                     const body_vt = try builder.appendCompound(.{ .flags = .{ .names = names } });
-                    try builder.exportNamedType(td.name, body_vt.type_idx);
+                    try builder.exportNamedTypeWithExternalId(td.name, body_vt.type_idx, td.external_id);
                 },
                 .resource => |methods| {
-                    // Per the component-model spec, resources cannot
-                    // be *defined* with `(sub resource)` as a typedef
-                    // body decl inside a component-TYPE (only inside
-                    // a concrete component). Within a `(type
-                    // (instance ...))` decl inside a
-                    // `(type (component ...))`, the resource is
-                    // introduced via an `export` decl whose extern
-                    // desc carries the `(sub resource)` bound; that
-                    // export allocates a fresh slot in the
-                    // surrounding type space.
                     const resource_idx = builder.type_idx;
+                    const res_attrs = try buildExternAttributes(ar, null, td.external_id);
                     try builder.decls.append(ar, .{ .@"export" = .{
                         .name = td.name,
                         .desc = .{ .type = .sub_resource },
+                        .attributes = res_attrs,
                     } });
                     builder.type_idx += 1;
                     try builder.bindName(td.name, .{ .type_idx = resource_idx });
@@ -1198,13 +1486,14 @@ fn buildInterfaceBodyFromItems(
                             .constructor => try builder.handleSlot(resource_idx, .own),
                             .method, .static => null,
                         };
-                        try builder.emitFuncExport(
+                        try builder.emitFuncExportWithExternalId(
                             ext_name,
                             m.func,
                             BodyBuilder.FuncInjection{
                                 .self_param = self_param,
                                 .forced_result = constructor_result,
                             },
+                            m.external_id,
                         );
                     }
                 },
@@ -1343,6 +1632,11 @@ const BodyBuilder = struct {
                 const elem = try self.lowerType(inner.*);
                 break :blk try self.appendCompound(.{ .list = .{ .element = elem } });
             },
+            .map => |m| blk: {
+                const k = try self.lowerType(m.key.*);
+                const v = try self.lowerType(m.value.*);
+                break :blk try self.appendCompound(.{ .map = .{ .key = k, .value = v } });
+            },
             .option => |inner| blk: {
                 const inner_vt = try self.lowerType(inner.*);
                 break :blk try self.appendCompound(.{ .option = .{ .inner = inner_vt } });
@@ -1448,6 +1742,16 @@ const BodyBuilder = struct {
         func: ast.Func,
         injection: ?FuncInjection,
     ) EncodeError!void {
+        return self.emitFuncExportWithExternalId(export_name, func, injection, null);
+    }
+
+    fn emitFuncExportWithExternalId(
+        self: *BodyBuilder,
+        export_name: []const u8,
+        func: ast.Func,
+        injection: ?FuncInjection,
+        external_id: ?[]const u8,
+    ) EncodeError!void {
         const inj: FuncInjection = injection orelse .{};
         const extra: usize = if (inj.self_param != null) 1 else 0;
         const params = try self.ar.alloc(ctypes.NamedValType, func.params.len + extra);
@@ -1471,9 +1775,11 @@ const BodyBuilder = struct {
         } } });
         self.type_idx += 1;
 
+        const attrs = try buildExternAttributes(self.ar, null, external_id);
         try self.decls.append(self.ar, .{ .@"export" = .{
             .name = export_name,
             .desc = .{ .func = func_type_idx },
+            .attributes = attrs,
         } });
     }
 
@@ -1498,9 +1804,20 @@ const BodyBuilder = struct {
     /// wasm-tools' "all referenced types must be named" validator
     /// finds the type id in the import/export name set.
     fn exportNamedType(self: *BodyBuilder, name: []const u8, body_slot: u32) EncodeError!void {
+        return self.exportNamedTypeWithExternalId(name, body_slot, null);
+    }
+
+    fn exportNamedTypeWithExternalId(
+        self: *BodyBuilder,
+        name: []const u8,
+        body_slot: u32,
+        external_id: ?[]const u8,
+    ) EncodeError!void {
+        const attrs = try buildExternAttributes(self.ar, null, external_id);
         try self.decls.append(self.ar, .{ .@"export" = .{
             .name = name,
             .desc = .{ .type = .{ .eq = body_slot } },
+            .attributes = attrs,
         } });
         const export_slot = self.type_idx;
         self.type_idx += 1;
@@ -3225,4 +3542,349 @@ test "metadata_encode #195p3: include with { N as A } rename" {
         else => {},
     };
     try testing.expect(found_renamed);
+}
+
+test "metadata_encode: embed real wasi:http/filter@0.3.3 world (filter-handler + filter-action)" {
+    const parser = @import("parser.zig");
+    const resolver_mod = @import("resolver.zig");
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+
+    const main_doc = try parser.parse(ar,
+        \\package example:filter-app@0.1.0;
+        \\world my-filter {
+        \\  include wasi:http/filter@0.3.3;
+        \\}
+    , null);
+    const embedded = try resolver_mod.embeddedWasiDocs(ar);
+    const res = resolver_mod.Resolver.init(main_doc, embedded);
+
+    const bytes = try encodeWorldFromResolver(testing.allocator, res, "my-filter");
+    defer testing.allocator.free(bytes);
+
+    const loader = @import("../loader.zig");
+    const comp = try loader.load(bytes, ar);
+    try testing.expect(comp.types.len >= 1);
+
+    const metadata_decode = @import("metadata_decode.zig");
+    const decoded = try metadata_decode.decode(ar, bytes);
+    var saw_filter_handler = false;
+    for (decoded.externs) |ext| {
+        if (ext.is_export and std.mem.eql(u8, ext.qualified_name, "wasi:http/filter-handler@0.3.3")) {
+            saw_filter_handler = true;
+            try testing.expectEqual(@as(usize, 2), ext.funcs.len);
+        }
+    }
+    try testing.expect(saw_filter_handler);
+}
+
+test "metadata_encode: map<K, V> encodes valid maps and rejects invalid keys/handle values (WASI 0.3.1)" {
+    // Valid maps (primitive keys, nested maps, records as values, aliased primitive keys).
+    const valid_src =
+        \\package local:maps@0.1.0;
+        \\interface kv {
+        \\    type key-alias = string;
+        \\    record entry { count: u32, label: string }
+        \\    get-all: func(filter: map<key-alias, u32>) -> map<string, entry>;
+        \\}
+        \\world app {
+        \\    export kv;
+        \\}
+    ;
+    const ct = try encodeWorldFromSource(testing.allocator, valid_src, "app");
+    defer testing.allocator.free(ct);
+
+    const loader = @import("../loader.zig");
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const comp = try loader.load(ct, arena.allocator());
+    const wb = comp.types[0].component.decls[0].type.component;
+    var map_count: usize = 0;
+    for (wb.decls) |d| {
+        if (d == .type and d.type == .instance) {
+            for (d.type.instance.decls) |id| {
+                if (id == .type and id.type == .map) map_count += 1;
+            }
+        }
+    }
+    try testing.expectEqual(@as(usize, 2), map_count);
+
+    // Invalid key: f32
+    try testing.expectError(error.InvalidWit, encodeWorldFromSource(testing.allocator,
+        \\package local:bad@0.1.0;
+        \\interface i { f: func(x: map<f32, u32>); }
+        \\world w { export i; }
+    , "w"));
+
+    // Invalid key: record (non-primitive)
+    try testing.expectError(error.InvalidWit, encodeWorldFromSource(testing.allocator,
+        \\package local:bad@0.1.0;
+        \\interface i {
+        \\    record k { a: u32 }
+        \\    f: func(x: map<k, u32>);
+        \\}
+        \\world w { export i; }
+    , "w"));
+
+    // Invalid value: resource handle
+    try testing.expectError(error.InvalidWit, encodeWorldFromSource(testing.allocator,
+        \\package local:bad@0.1.0;
+        \\interface i {
+        \\    resource r;
+        \\    f: func(x: map<string, r>);
+        \\}
+        \\world w { export i; }
+    , "w"));
+
+    // Invalid value: future handle nested inside option
+    try testing.expectError(error.InvalidWit, encodeWorldFromSource(testing.allocator,
+        \\package local:bad@0.1.0;
+        \\interface i {
+        \\    f: func(x: map<string, option<future<u8>>>);
+        \\}
+        \\world w { export i; }
+    , "w"));
+}
+
+test "metadata_encode: WIT implements and @external-id annotations (WASI 0.3.1)" {
+    const src =
+        \\package local:kv@0.1.0;
+        \\interface store {
+        \\    @external-id("kv.get")
+        \\    get: func(key: u32) -> u32;
+        \\}
+        \\world base {
+        \\    import cache: store;
+        \\}
+        \\world app {
+        \\    @external-id("user-db-prod:region-a")
+        \\    import users: store;
+        \\    @external-id("catalog-db-prod:region-a")
+        \\    import catalog: local:kv/store@0.1.0;
+        \\    include base with { cache as my-cache };
+        \\    @external-id("app.export.out")
+        \\    export out: store;
+        \\    @external-id("https://example.invalid/ping")
+        \\    export ping: func() -> u32;
+        \\}
+    ;
+    const ct = try encodeWorldFromSource(testing.allocator, src, "app");
+    defer testing.allocator.free(ct);
+
+    const metadata_decode = @import("metadata_decode.zig");
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const decoded = try metadata_decode.decode(ar, ct);
+
+    var saw_users = false;
+    var saw_catalog = false;
+    var saw_my_cache = false;
+    var saw_out = false;
+    for (decoded.externs) |ext| {
+        if (!ext.is_export and std.mem.eql(u8, ext.qualified_name, "users")) {
+            saw_users = true;
+            try testing.expectEqual(@as(usize, 2), ext.attributes.len);
+            try testing.expectEqualStrings("local:kv/store@0.1.0", ext.attributes[0].implements);
+            try testing.expectEqualStrings("user-db-prod:region-a", ext.attributes[1].external_id);
+        } else if (!ext.is_export and std.mem.eql(u8, ext.qualified_name, "catalog")) {
+            saw_catalog = true;
+            try testing.expectEqual(@as(usize, 2), ext.attributes.len);
+            try testing.expectEqualStrings("local:kv/store@0.1.0", ext.attributes[0].implements);
+            try testing.expectEqualStrings("catalog-db-prod:region-a", ext.attributes[1].external_id);
+        } else if (!ext.is_export and std.mem.eql(u8, ext.qualified_name, "my-cache")) {
+            saw_my_cache = true;
+            try testing.expectEqual(@as(usize, 1), ext.attributes.len);
+            try testing.expectEqualStrings("local:kv/store@0.1.0", ext.attributes[0].implements);
+        } else if (ext.is_export and std.mem.eql(u8, ext.qualified_name, "out")) {
+            saw_out = true;
+            try testing.expectEqual(@as(usize, 2), ext.attributes.len);
+            try testing.expectEqualStrings("local:kv/store@0.1.0", ext.attributes[0].implements);
+            try testing.expectEqualStrings("app.export.out", ext.attributes[1].external_id);
+        }
+    }
+    try testing.expect(saw_users and saw_catalog and saw_my_cache and saw_out);
+    try testing.expectEqual(@as(usize, 1), decoded.func_externs.len);
+    try testing.expectEqualStrings("ping", decoded.func_externs[0].name);
+    try testing.expectEqual(@as(usize, 1), decoded.func_externs[0].attributes.len);
+    try testing.expectEqualStrings("https://example.invalid/ping", decoded.func_externs[0].attributes[0].external_id);
+
+    // `@external-id` on an un-named interface ref must be rejected (wasm-tools#2781).
+    const wit_parser = @import("parser.zig");
+    try testing.expectError(error.UnexpectedToken, wit_parser.parse(ar,
+        \\package local:bad@0.1.0;
+        \\interface i { f: func(); }
+        \\world w {
+        \\    @external-id("bad")
+        \\    import i;
+        \\}
+    , null));
+}
+
+test "metadata_encode: include wasi:http/middleware@0.3.3 keeps both handler import and export" {
+    const parser = @import("parser.zig");
+    const resolver_mod = @import("resolver.zig");
+    const metadata_decode = @import("metadata_decode.zig");
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+
+    const main_doc = try parser.parse(ar,
+        \\package example:mw@0.1.0;
+        \\world mw {
+        \\    include wasi:http/middleware@0.3.3;
+        \\}
+    , null);
+    const embedded = try resolver_mod.embeddedWasiDocs(ar);
+    const res = resolver_mod.Resolver.init(main_doc, embedded);
+
+    const bytes = try encodeWorldFromResolver(testing.allocator, res, "mw");
+    defer testing.allocator.free(bytes);
+
+    const decoded = try metadata_decode.decode(ar, bytes);
+    var saw_imp = false;
+    var saw_exp = false;
+    for (decoded.externs) |ext| {
+        if (std.mem.eql(u8, ext.qualified_name, "wasi:http/handler@0.3.3")) {
+            if (ext.is_export) saw_exp = true else saw_imp = true;
+        }
+    }
+    try testing.expect(saw_imp);
+    try testing.expect(saw_exp);
+}
+
+test "metadata_encode: plain-named import+export same name allowed, duplicate same-direction conflicts" {
+    const metadata_decode = @import("metadata_decode.zig");
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+
+    const ok_src =
+        \\package local:dup@0.1.0;
+        \\interface store { get: func(); }
+        \\world w {
+        \\    import copy: store;
+        \\    export copy: store;
+        \\}
+    ;
+    const ct = try encodeWorldFromSource(testing.allocator, ok_src, "w");
+    defer testing.allocator.free(ct);
+    const decoded = try metadata_decode.decode(ar, ct);
+    try testing.expectEqual(@as(usize, 2), decoded.externs.len);
+
+    // Duplicate plain name in the same direction must fail (not silently drop).
+    try testing.expectError(error.InvalidWit, encodeWorldFromSource(testing.allocator,
+        \\package local:dup@0.1.0;
+        \\interface store { get: func(); }
+        \\world w {
+        \\    import cache: store;
+        \\    import cache: store;
+        \\}
+    , "w"));
+}
+
+test "metadata_encode: resource method @external-id attaches to method without leaking + Core Wasm escapes" {
+    const metadata_decode = @import("metadata_decode.zig");
+    const wit_parser = @import("parser.zig");
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+
+    const src =
+        \\package local:res@0.1.0;
+        \\interface api {
+        \\    resource db {
+        \\        @external-id("db.read\c3\a9")
+        \\        read: func() -> u32;
+        \\    }
+        \\    ping: func() -> u32;
+        \\}
+        \\world w {
+        \\    export api;
+        \\}
+    ;
+    const ct = try encodeWorldFromSource(testing.allocator, src, "w");
+    defer testing.allocator.free(ct);
+    const decoded = try metadata_decode.decode(ar, ct);
+    try testing.expectEqual(@as(usize, 1), decoded.externs.len);
+    var saw_read = false;
+    var saw_ping = false;
+    for (decoded.externs[0].funcs) |fr| {
+        if (std.mem.eql(u8, fr.name, "[method]db.read")) {
+            saw_read = true;
+            try testing.expectEqual(@as(usize, 1), fr.attributes.len);
+            try testing.expectEqualStrings("db.read\xc3\xa9", fr.attributes[0].external_id);
+        } else if (std.mem.eql(u8, fr.name, "ping")) {
+            saw_ping = true;
+            try testing.expectEqual(@as(usize, 0), fr.attributes.len);
+        }
+    }
+    try testing.expect(saw_read and saw_ping);
+
+    // Invalid bare `\0` escape (Core Wasm requires two hex digits `\00`).
+    try testing.expectError(error.InvalidEscape, wit_parser.parse(ar,
+        \\package local:bad@0.1.0;
+        \\world w {
+        \\    @external-id("a\0z")
+        \\    export f: func();
+        \\}
+    , null));
+
+    // Invalid UTF-8 produced by `\XX` byte escape must be rejected.
+    try testing.expectError(error.InvalidEscape, wit_parser.parse(ar,
+        \\package local:bad@0.1.0;
+        \\world w {
+        \\    @external-id("a\ff")
+        \\    export f: func();
+        \\}
+    , null));
+
+    // `@external-id` on world typedef must be rejected.
+    try testing.expectError(error.UnexpectedToken, wit_parser.parse(ar,
+        \\package local:bad@0.1.0;
+        \\world w {
+        \\    @external-id("bad")
+        \\    type t = u32;
+        \\}
+    , null));
+
+    // Versioned bare local ref in named_interface_ref must be rejected.
+    try testing.expectError(error.UnexpectedToken, wit_parser.parse(ar,
+        \\package local:bad@0.1.0;
+        \\interface store { get: func(); }
+        \\world w {
+        \\    import users: store@0.1.0;
+        \\}
+    , null));
+}
+
+test "metadata_encode: cross-interface map validation rejects aliased handle record and accepts aliased primitive key" {
+    // Handle-bearing record imported from another interface must be rejected as map value.
+    try testing.expectError(error.InvalidWit, encodeWorldFromSource(testing.allocator,
+        \\package local:xmap@0.1.0;
+        \\interface types {
+        \\    resource item;
+        \\    record entry { value: item }
+        \\}
+        \\interface api {
+        \\    use types.{entry};
+        \\    put: func(values: map<string, entry>);
+        \\}
+        \\world w { import api; }
+    , "w"));
+
+    // Primitive key alias imported from another interface must be accepted.
+    const ok_ct = try encodeWorldFromSource(testing.allocator,
+        \\package local:xmap@0.1.0;
+        \\interface keys {
+        \\    type key = string;
+        \\}
+        \\interface api {
+        \\    use keys.{key};
+        \\    put: func(values: map<key, u32>);
+        \\}
+        \\world w { import api; }
+    , "w");
+    defer testing.allocator.free(ok_ct);
 }

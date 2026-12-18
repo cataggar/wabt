@@ -46,6 +46,8 @@ pub const FuncRef = struct {
     /// the resource binding's slot); compound-type references
     /// stay as `.type_idx` pointing at a `TypeSlot.typedef` entry.
     sig: ctypes.FuncType,
+    /// Optional extern name attributes on the interface func export (`@external-id`).
+    attributes: []const ctypes.ExternNameAttribute = &.{},
 };
 
 /// A top-level world func extern (`import|export name: func(...);`).
@@ -60,6 +62,8 @@ pub const FuncExtern = struct {
     /// `ValType.type_idx` payload would reference the world body's type
     /// space (`DecodedWorld.world_decls`).
     sig: ctypes.FuncType,
+    /// Optional extern name attributes (`external-id`, etc.; WASI 0.3.1, 🏷️).
+    attributes: []const ctypes.ExternNameAttribute = &.{},
 };
 
 /// Per-slot view of an interface body's type-index space.
@@ -83,7 +87,7 @@ pub const TypeSlot = union(enum) {
     /// `.@"export"` decl with `.type.eq{target}` desc — binds
     /// `name` to a slot that mirrors `target`. Used for
     /// `use`-imported types and named compound typedefs.
-    export_eq: struct { name: []const u8, target: u32 },
+    export_eq: struct { name: []const u8, target: u32, attributes: []const ctypes.ExternNameAttribute = &.{} },
     /// `.@"export"` decl with `.type.sub_resource` desc — local
     /// `resource R {}` declaration. Carries the resource's WIT
     /// name.
@@ -132,8 +136,12 @@ pub fn ResourceIdentityMap(comptime Value: type) type {
 
 pub const WorldExtern = struct {
     is_export: bool,
-    /// Qualified name on the wire (e.g. `docs:adder/add@0.1.0`).
+    /// Qualified name on the wire (e.g. `docs:adder/add@0.1.0`), or plain
+    /// name for `named_interface` / `implements`-annotated externs.
     qualified_name: []const u8,
+    /// Optional extern name attributes (`implements`, `version-suffix`,
+    /// `external-id`; WASI 0.3.1, 🏷️).
+    attributes: []const ctypes.ExternNameAttribute = &.{},
     /// Interface-body type-index space, in slot-allocation order.
     /// `ValType.type_idx` / `.own` / `.borrow` payloads inside
     /// `funcs[].sig` reference indices into this slice.
@@ -498,16 +506,19 @@ pub fn decode(arena: Allocator, ct_payload: []const u8) DecodeError!DecodedWorld
         const next = world_body.decls[j];
         var is_export: bool = undefined;
         var extern_name: []const u8 = undefined;
+        var extern_attrs: []const ctypes.ExternNameAttribute = &.{};
         var desc: ctypes.ExternDesc = undefined;
         switch (next) {
             .@"export" => |e| {
                 is_export = true;
                 extern_name = e.name;
+                extern_attrs = e.attributes;
                 desc = e.desc;
             },
             .import => |im| {
                 is_export = false;
                 extern_name = im.name;
+                extern_attrs = im.attributes;
                 desc = im.desc;
             },
             else => return error.UnsupportedShape,
@@ -521,6 +532,7 @@ pub fn decode(arena: Allocator, ct_payload: []const u8) DecodeError!DecodedWorld
                 try externs.append(arena, .{
                     .is_export = is_export,
                     .qualified_name = extern_name,
+                    .attributes = extern_attrs,
                     .type_slots = body.type_slots,
                     .funcs = body.funcs,
                     .inst_decls = inst_type.decls,
@@ -537,6 +549,7 @@ pub fn decode(arena: Allocator, ct_payload: []const u8) DecodeError!DecodedWorld
                     .is_export = is_export,
                     .name = extern_name,
                     .sig = ftype_decl.type.func,
+                    .attributes = extern_attrs,
                 });
             },
             else => return error.UnsupportedShape,
@@ -578,7 +591,7 @@ fn decodeInterfaceBody(arena: Allocator, inst: ctypes.InstanceTypeDecl) DecodeEr
     // shared by several exports, and an export need not immediately follow its
     // type def, so collect exports here and resolve their sigs from the slot
     // table after the walk (cataggar/wabt#327).
-    const FuncExport = struct { name: []const u8, slot: u32 };
+    const FuncExport = struct { name: []const u8, slot: u32, attributes: []const ctypes.ExternNameAttribute = &.{} };
     var func_exports = std.ArrayListUnmanaged(FuncExport).empty;
 
     var j: usize = 0;
@@ -608,6 +621,7 @@ fn decodeInterfaceBody(arena: Allocator, inst: ctypes.InstanceTypeDecl) DecodeEr
                             try slots.append(arena, .{ .export_eq = .{
                                 .name = e.name,
                                 .target = target,
+                                .attributes = e.attributes,
                             } });
                         },
                         .sub_resource => {
@@ -619,7 +633,7 @@ fn decodeInterfaceBody(arena: Allocator, inst: ctypes.InstanceTypeDecl) DecodeEr
                         // type may be shared by multiple exports and need not
                         // immediately follow its type def, so just record the
                         // (name, slot) pair; resolve after the walk.
-                        try func_exports.append(arena, .{ .name = e.name, .slot = func_type_idx });
+                        try func_exports.append(arena, .{ .name = e.name, .slot = func_type_idx, .attributes = e.attributes });
                     },
                     else => return error.UnsupportedShape,
                 }
@@ -650,6 +664,7 @@ fn decodeInterfaceBody(arena: Allocator, inst: ctypes.InstanceTypeDecl) DecodeEr
         funcs[idx] = .{
             .name = fe.name,
             .sig = try resolveFuncSig(arena, slots.items, sig),
+            .attributes = fe.attributes,
         };
     }
 

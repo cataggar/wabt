@@ -1128,13 +1128,19 @@ test "resolver #261: WASI 0.3.0 (P3) packages resolve from embedded set" {
         .name = "run",
     }) != null);
 
-    // Unversioned `wasi:cli` prefers the newest embedded version (0.3.0).
+    // Unversioned `wasi:cli` prefers the newest embedded version (0.3.3).
     const cli_hit = res.findInterfaceWithPkg(.{
         .package = .{ .namespace = "wasi", .name = "cli", .version = null },
         .name = "run",
     });
     try std.testing.expect(cli_hit != null);
-    try std.testing.expectEqualStrings("0.3.0", cli_hit.?.pkg.version.?);
+    try std.testing.expectEqualStrings("0.3.3", cli_hit.?.pkg.version.?);
+
+    // WASI 0.3.3 adds experimental `wasi:http/filter-handler.3.3`.
+    try std.testing.expect(res.findInterface(.{
+        .package = .{ .namespace = "wasi", .name = "http", .version = "0.3.3" },
+        .name = "filter-handler",
+    }) != null);
 
     // 0.3.0 has no `wasi:io`, so an unversioned `wasi:io` falls through
     // to the newest version that provides it (0.2.12).

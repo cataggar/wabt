@@ -84,6 +84,7 @@ pub const Token = enum {
     kw_stream,
     kw_error_context,
     kw_list,
+    kw_map,
     kw_underscore,
     kw_as,
     kw_from,
@@ -104,6 +105,7 @@ pub const Token = enum {
     explicit_id,
 
     integer,
+    string_literal,
 };
 
 pub const Span = struct {
@@ -122,6 +124,7 @@ pub const Tok = struct {
 
 pub const LexError = error{
     UnterminatedBlockComment,
+    UnterminatedString,
     UnexpectedChar,
     EmptyExplicitId,
     InvalidEscape,
@@ -300,6 +303,7 @@ pub const Lexer = struct {
                 // Else fallthrough into id lexing below.
                 return self.lexId();
             },
+            '"' => return self.lexString(),
             '0'...'9' => return self.lexInteger(),
             '%' => return self.lexExplicitId(),
             'a'...'z', 'A'...'Z' => return self.lexIdOrKeyword(),
@@ -354,6 +358,51 @@ pub const Lexer = struct {
         return .{ .tag = .integer, .span = .{ .start = start, .end = self.pos } };
     }
 
+    fn lexString(self: *Lexer) LexError!Tok {
+        const start = self.pos;
+        self.advance(); // opening '"'
+        while (self.peek()) |cc| {
+            if (cc == '"') {
+                self.advance();
+                return .{ .tag = .string_literal, .span = .{ .start = start, .end = self.pos } };
+            }
+            if (cc == '\n' or cc == '\r') return error.UnterminatedString;
+            if (cc < 0x20 or cc == 0x7F) return error.UnexpectedChar;
+            if (cc == '\\') {
+                self.advance();
+                const esc = self.peek() orelse return error.UnterminatedString;
+                switch (esc) {
+                    '"', '\\', 'n', 'r', 't', '\'' => self.advance(),
+                    'u' => {
+                        self.advance();
+                        if ((self.peek() orelse 0) != '{') return error.InvalidEscape;
+                        self.advance();
+                        var digits: u32 = 0;
+                        while (self.peek()) |hc| {
+                            if (hc == '}') break;
+                            if (!std.ascii.isHex(hc)) return error.InvalidEscape;
+                            digits += 1;
+                            self.advance();
+                        }
+                        if (digits == 0 or (self.peek() orelse 0) != '}') return error.InvalidEscape;
+                        self.advance();
+                    },
+                    else => {
+                        // Core Wasm string grammar: two-hex-digit byte escape `\XX`.
+                        if (!std.ascii.isHex(esc)) return error.InvalidEscape;
+                        self.advance();
+                        const esc2 = self.peek() orelse return error.InvalidEscape;
+                        if (!std.ascii.isHex(esc2)) return error.InvalidEscape;
+                        self.advance();
+                    },
+                }
+                continue;
+            }
+            self.advance();
+        }
+        return error.UnterminatedString;
+    }
+
     fn lexErrorHere(self: *Lexer, err: LexError) LexError {
         // For now we just return the error tag; a richer diagnostic
         // surface (line/col reporting) can wrap this later.
@@ -406,6 +455,7 @@ fn keywordTag(text: []const u8) ?Token {
         .{ .name = "stream", .tag = .kw_stream },
         .{ .name = "error-context", .tag = .kw_error_context },
         .{ .name = "list", .tag = .kw_list },
+        .{ .name = "map", .tag = .kw_map },
         .{ .name = "as", .tag = .kw_as },
         .{ .name = "from", .tag = .kw_from },
         .{ .name = "static", .tag = .kw_static },

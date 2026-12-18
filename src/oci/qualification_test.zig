@@ -139,7 +139,7 @@ test "OCI qualification workflow, manifest, documentation, and package contracts
     try std.testing.expect(std.mem.indexOf(u8, workflow, "docker ") == null);
 
     try requireText(allocator, workflow_path, &.{
-        "runs-on: ubuntu-22.04-arm",
+        "runs-on: ubuntu-26.04-arm",
         "persist-credentials: false",
         "WABT_OCI_INTEROP_MODE: qualify",
         "WABT_OCI_INTEROP_STATE_DIR=$RUNNER_TEMP/wabt-oci-interoperability",
@@ -364,7 +364,7 @@ test "OCI qualification workflow, manifest, documentation, and package contracts
     defer allocator.free(ci);
     try std.testing.expect(std.mem.indexOf(u8, ci, "oci-interop") == null);
     try std.testing.expect(
-        std.mem.indexOf(u8, ci, "os: [ubuntu-22.04, macos-latest, windows-latest]") != null and
+        std.mem.indexOf(u8, ci, "os: [ubuntu-26.04, macos-latest, windows-latest]") != null and
             std.mem.indexOf(u8, ci, "optimize: [debug, safe]") != null,
     );
 }

@@ -725,9 +725,30 @@ fn rewriteExternNameSlot(r: *Reader, w: *std.ArrayListUnmanaged(u8), arena: Allo
     try writeU32Leb(w, arena, @intCast(new_name.len));
     try w.appendSlice(arena, new_name);
     if (prefix == 0x02) {
-        // versionsuffix: len + bytes — copy verbatim (rewrite only
-        // touches the in-line `@ver` suffix on the importname itself).
-        try copyName(r, w, arena);
+        // Binary.md: `0x02 len:<u32> en:<externname> a*:vec(<attribute>)`
+        //   0x00 => (implements <interfacename>)
+        //   0x01 => (version-suffix <semversuffix>)
+        //   0x02 => (external-id <name>)
+        const attr_count = try r.readU32();
+        try writeU32Leb(w, arena, attr_count);
+        var i: u32 = 0;
+        while (i < attr_count) : (i += 1) {
+            const attr_tag = try r.readByte();
+            try w.append(arena, attr_tag);
+            switch (attr_tag) {
+                0x00 => {
+                    // Rewrite interface names inside `(implements "...")`.
+                    const alen = try r.readU32();
+                    const aval = try r.readBytes(alen);
+                    if (!std.unicode.utf8ValidateSlice(aval)) return error.InvalidUtf8;
+                    const new_aval = try extern_name.rewrite(arena, aval, rules);
+                    try writeU32Leb(w, arena, @intCast(new_aval.len));
+                    try w.appendSlice(arena, new_aval);
+                },
+                0x01, 0x02 => try copyName(r, w, arena),
+                else => return error.InvalidEncoding,
+            }
+        }
     }
 }
 
@@ -815,7 +836,7 @@ fn skipValType(r: *Reader) Error!void {
     if (raw < -64) return error.InvalidEncoding;
     const tag: u8 = @intCast(raw + 0x80);
     switch (tag) {
-        0x7F, 0x7E, 0x7D, 0x7C, 0x7B, 0x7A, 0x79, 0x78, 0x77, 0x76, 0x75, 0x74, 0x73 => {},
+        0x7F, 0x7E, 0x7D, 0x7C, 0x7B, 0x7A, 0x79, 0x78, 0x77, 0x76, 0x75, 0x74, 0x73, 0x64 => {},
         0x69, 0x68 => _ = try r.readU32(),
         else => return error.InvalidEncoding,
     }
@@ -829,7 +850,8 @@ fn skipTypeDef(r: *Reader) Error!void {
     const tag = try r.peekByte();
     if (tag == 0x72 or tag == 0x71 or tag == 0x70 or tag == 0x6F or
         tag == 0x6E or tag == 0x6D or tag == 0x6B or tag == 0x6A or
-        tag == 0x3F or tag == 0x40 or tag == 0x41 or tag == 0x42)
+        tag == 0x66 or tag == 0x65 or tag == 0x63 or
+        tag == 0x3F or tag == 0x40 or tag == 0x43 or tag == 0x41 or tag == 0x42)
     {
         try skipCompoundTypeDef(r);
     } else {
@@ -862,6 +884,16 @@ fn skipCompoundTypeDef(r: *Reader) Error!void {
             }
         },
         0x70 => try skipValType(r), // list
+        0x63 => {
+            // map<K, V>
+            try skipValType(r);
+            try skipValType(r);
+        },
+        0x65, 0x66 => {
+            // future / stream: optional element valtype
+            const has_elem = try r.readByte();
+            if (has_elem != 0) try skipValType(r);
+        },
         0x6F => {
             // tuple
             const n = try r.readU32();
@@ -888,7 +920,7 @@ fn skipCompoundTypeDef(r: *Reader) Error!void {
             const has_dtor = try r.readByte();
             if (has_dtor != 0) _ = try r.readU32();
         },
-        0x40 => {
+        0x40, 0x43 => {
             // func type
             const pn = try r.readU32();
             var i: u32 = 0;
@@ -939,7 +971,17 @@ fn skipExternNameSlot(r: *Reader) Error!void {
     const prefix = try r.readByte();
     if (prefix > 0x02) return error.InvalidEncoding;
     _ = try r.readName();
-    if (prefix == 0x02) _ = try r.readName();
+    if (prefix == 0x02) {
+        const attr_count = try r.readU32();
+        var i: u32 = 0;
+        while (i < attr_count) : (i += 1) {
+            const attr_tag = try r.readByte();
+            switch (attr_tag) {
+                0x00, 0x01, 0x02 => _ = try r.readName(),
+                else => return error.InvalidEncoding,
+            }
+        }
+    }
 }
 
 fn skipCoreType(r: *Reader) Error!void {
@@ -2100,4 +2142,64 @@ test "apply: preserves [method]R.M-named export decls inside instance-type bodie
         }
     }
     try testing.expect(saw_import);
+}
+
+test "apply: preserves 0x02 attribute vectors (implements + external-id) and rewrites implements target" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+
+    const inst_decls = [_]ctypes.Decl{
+        .{ .type = .{ .map = .{ .key = .string, .value = .u32 } } },
+        .{ .type = .{ .func = .{
+            .params = &.{.{ .name = "x", .type = .error_context }},
+            .results = .{ .unnamed = .{ .type_idx = 0 } },
+            .is_async = true,
+        } } },
+        .{ .@"export" = .{
+            .name = "get",
+            .desc = .{ .func = 1 },
+            .attributes = &.{.{ .external_id = "kv.get" }},
+        } },
+    };
+    const types = [_]ctypes.TypeDef{
+        .{ .instance = .{ .decls = &inst_decls } },
+    };
+    const imports = [_]ctypes.ImportDecl{
+        .{
+            .name = "users",
+            .desc = .{ .instance = 0 },
+            .attributes = &.{
+                .{ .implements = "wasi:keyvalue/store@0.2.0-draft" },
+                .{ .external_id = "user-db" },
+            },
+        },
+    };
+    const comp = ctypes.Component{
+        .core_modules = &.{},
+        .core_instances = &.{},
+        .core_types = &.{},
+        .components = &.{},
+        .instances = &.{},
+        .aliases = &.{},
+        .types = &types,
+        .canons = &.{},
+        .imports = &imports,
+        .exports = &.{},
+    };
+    const orig = try writer.encode(ar, &comp);
+    const rules = [_]extern_name.Rule{
+        .{ .ns = "wasi", .pkg = "keyvalue", .from_version = "0.2.0-draft", .to_version = "0.3.3" },
+    };
+    const rewritten = try apply(ar, orig, &rules);
+    const loaded = try loader.load(rewritten, ar);
+
+    try std.testing.expectEqual(@as(usize, 1), loaded.imports.len);
+    try std.testing.expectEqualStrings("users", loaded.imports[0].name);
+    try std.testing.expectEqual(@as(usize, 2), loaded.imports[0].attributes.len);
+    try std.testing.expectEqualStrings("wasi:keyvalue/store@0.3.3", loaded.imports[0].attributes[0].implements);
+    try std.testing.expectEqualStrings("user-db", loaded.imports[0].attributes[1].external_id);
+    const exp_decl = loaded.types[0].instance.decls[2].@"export";
+    try std.testing.expectEqual(@as(usize, 1), exp_decl.attributes.len);
+    try std.testing.expectEqualStrings("kv.get", exp_decl.attributes[0].external_id);
 }

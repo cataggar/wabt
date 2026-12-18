@@ -1,0 +1,5 @@
+package local:p@0.1.0;
+
+world hello {
+    include wasi:http/filter@0.3.3;
+}

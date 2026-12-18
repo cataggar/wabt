@@ -1,0 +1,14 @@
+package local:p@0.1.0;
+
+interface kv-in {
+    roundtrip: func(input: map<string, u32>) -> map<string, u32>;
+}
+
+interface kv-out {
+    roundtrip: func(input: map<string, u32>) -> map<string, u32>;
+}
+
+world hello {
+    import kv-in;
+    export kv-out;
+}

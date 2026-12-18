@@ -45,6 +45,11 @@ pub const Type = union(enum) {
     char,
     string,
     list: *const Type,
+    /// `map<K, V>` — Component Model associative dictionary (WASI 0.3.1, 🗺️).
+    map: struct {
+        key: *const Type,
+        value: *const Type,
+    },
     option: *const Type,
     result: struct {
         ok: ?*const Type,
@@ -137,12 +142,16 @@ pub const ResourceMethod = struct {
     /// Method-local name. Empty for `constructor`.
     name: []const u8 = "",
     func: Func,
+    /// Optional `@external-id("...")` annotation (WASI 0.3.1, 🏷️).
+    external_id: ?[]const u8 = null,
 };
 
 pub const TypeDef = struct {
     docs: []const u8 = "",
     name: []const u8,
     kind: TypeDefKind,
+    /// Optional `@external-id("...")` annotation (WASI 0.3.1, 🏷️).
+    external_id: ?[]const u8 = null,
 };
 
 pub const InterfaceItem = union(enum) {
@@ -152,6 +161,8 @@ pub const InterfaceItem = union(enum) {
         docs: []const u8 = "",
         name: []const u8,
         func: Func,
+        /// Optional `@external-id("...")` annotation (WASI 0.3.1, 🏷️).
+        external_id: ?[]const u8 = null,
     },
     /// `use pkg:name/iface.{a, b};`.
     use: Use,
@@ -189,12 +200,22 @@ pub const WorldExtern = union(enum) {
         docs: []const u8 = "",
         name: []const u8,
         func: Func,
+        external_id: ?[]const u8 = null,
     },
     /// `import name: interface { … };` — an inline-interface import.
     named_interface: struct {
         docs: []const u8 = "",
         name: []const u8,
         items: []const InterfaceItem,
+        external_id: ?[]const u8 = null,
+    },
+    /// `import name: use-path;` — plain-named interface ref carrying
+    /// `(implements "<qualified-iface>")` and optional `@external-id("...")` (WASI 0.3.1, 🏷️).
+    named_interface_ref: struct {
+        docs: []const u8 = "",
+        name: []const u8,
+        ref: InterfaceRef,
+        external_id: ?[]const u8 = null,
     },
     /// `import pkg:name/iface@semver;` — an interface ref import.
     interface_ref: struct {

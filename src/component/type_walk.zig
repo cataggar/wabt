@@ -67,6 +67,10 @@ pub fn collectTypeDefRefs(
             if (c.type) |vt| try collectValTypeRefs(arena, vt, out, depth);
         },
         .list => |l| try collectValTypeRefs(arena, l.element, out, depth),
+        .map => |m| {
+            try collectValTypeRefs(arena, m.key, out, depth);
+            try collectValTypeRefs(arena, m.value, out, depth);
+        },
         .tuple => |t| for (t.fields) |f| try collectValTypeRefs(arena, f, out, depth),
         .flags, .enum_ => {},
         .option => |o| try collectValTypeRefs(arena, o.inner, out, depth),
@@ -112,6 +116,7 @@ pub fn collectValTypeRefs(
         .record => |idx| try out.append(arena, idx),
         .variant => |idx| try out.append(arena, idx),
         .list => |idx| try out.append(arena, idx),
+        .map => |idx| try out.append(arena, idx),
         .tuple => |idx| try out.append(arena, idx),
         .flags => |idx| try out.append(arena, idx),
         .enum_ => |idx| try out.append(arena, idx),
@@ -195,13 +200,31 @@ pub fn cloneDecl(
         .import => |im| .{ .import = .{
             .name = try arena.dupe(u8, im.name),
             .desc = try cloneExternDesc(arena, im.desc, type_remap, 0),
+            .attributes = try cloneExternNameAttributes(arena, im.attributes),
         } },
         .@"export" => |e| .{ .@"export" = .{
             .name = try arena.dupe(u8, e.name),
             .desc = try cloneExternDesc(arena, e.desc, type_remap, 0),
+            .attributes = try cloneExternNameAttributes(arena, e.attributes),
             .sort_idx = e.sort_idx,
         } },
     };
+}
+
+fn cloneExternNameAttributes(
+    arena: Allocator,
+    attrs: []const ctypes.ExternNameAttribute,
+) Error![]const ctypes.ExternNameAttribute {
+    if (attrs.len == 0) return &.{};
+    const out = try arena.alloc(ctypes.ExternNameAttribute, attrs.len);
+    for (attrs, out) |src, *dst| {
+        dst.* = switch (src) {
+            .implements => |v| .{ .implements = try arena.dupe(u8, v) },
+            .version_suffix => |v| .{ .version_suffix = try arena.dupe(u8, v) },
+            .external_id => |v| .{ .external_id = try arena.dupe(u8, v) },
+        };
+    }
+    return out;
 }
 
 pub fn cloneAlias(
@@ -264,6 +287,10 @@ pub fn cloneTypeDef(
             break :blk .{ .variant = .{ .cases = cases } };
         },
         .list => |l| .{ .list = .{ .element = try cloneValType(arena, l.element, type_remap, depth) } },
+        .map => |m| .{ .map = .{
+            .key = try cloneValType(arena, m.key, type_remap, depth),
+            .value = try cloneValType(arena, m.value, type_remap, depth),
+        } },
         .tuple => |t| blk: {
             const fields = try arena.alloc(ctypes.ValType, t.fields.len);
             for (t.fields, fields) |src, *dst| dst.* = try cloneValType(arena, src, type_remap, depth);
@@ -305,7 +332,7 @@ pub fn cloneTypeDef(
                     break :named .{ .named = dst };
                 },
             };
-            break :blk .{ .func = .{ .params = params, .results = results } };
+            break :blk .{ .func = .{ .params = params, .results = results, .is_async = f.is_async } };
         },
         .component => return error.UnsupportedAdapterShape,
         .instance => |i| .{ .instance = .{ .decls = try cloneInstanceBody(arena, i.decls, type_remap, depth + 1) } },
@@ -327,10 +354,12 @@ pub fn cloneInstanceBody(
             .import => |im| .{ .import = .{
                 .name = try arena.dupe(u8, im.name),
                 .desc = try cloneExternDesc(arena, im.desc, type_remap, depth),
+                .attributes = try cloneExternNameAttributes(arena, im.attributes),
             } },
             .@"export" => |e| .{ .@"export" = .{
                 .name = try arena.dupe(u8, e.name),
                 .desc = try cloneExternDesc(arena, e.desc, type_remap, depth),
+                .attributes = try cloneExternNameAttributes(arena, e.attributes),
                 .sort_idx = e.sort_idx,
             } },
         };
@@ -404,6 +433,7 @@ pub fn cloneValType(
         .record => |idx| .{ .record = remap(type_remap, idx) },
         .variant => |idx| .{ .variant = remap(type_remap, idx) },
         .list => |idx| .{ .list = remap(type_remap, idx) },
+        .map => |idx| .{ .map = remap(type_remap, idx) },
         .tuple => |idx| .{ .tuple = remap(type_remap, idx) },
         .flags => |idx| .{ .flags = remap(type_remap, idx) },
         .enum_ => |idx| .{ .enum_ = remap(type_remap, idx) },

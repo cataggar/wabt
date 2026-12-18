@@ -419,6 +419,11 @@ fn writeTypeDef(w: *Writer, td: ctypes.TypeDef) EncodeError!void {
             try w.appendByte(0x70);
             try writeValType(w, l.element);
         },
+        .map => |m| {
+            try w.appendByte(0x63);
+            try writeValType(w, m.key);
+            try writeValType(w, m.value);
+        },
         .tuple => |t| {
             try w.appendByte(0x6F);
             if (t.fields.len > std.math.maxInt(u32)) return error.ValueTooLarge;
@@ -678,13 +683,11 @@ fn writeCanon(w: *Writer, c: ctypes.Canon) EncodeError!void {
         },
         .waitable_set_new => try w.appendByte(0x1F),
         .waitable_set_wait => |ws| {
-            try w.appendByte(0x20);
-            try w.appendByte(if (ws.cancellable) 0x01 else 0x00);
+            try w.appendSlice(&.{ 0x20, 0x00 });
             try w.writeU32Leb(ws.memory);
         },
         .waitable_set_poll => |ws| {
-            try w.appendByte(0x21);
-            try w.appendByte(if (ws.cancellable) 0x01 else 0x00);
+            try w.appendSlice(&.{ 0x21, 0x00 });
             try w.writeU32Leb(ws.memory);
         },
         .waitable_set_drop => try w.appendByte(0x22),
@@ -707,10 +710,19 @@ fn writeCanon(w: *Writer, c: ctypes.Canon) EncodeError!void {
         },
         .backpressure_inc => try w.appendByte(0x24),
         .backpressure_dec => try w.appendByte(0x25),
-        .thread_yield => |cancellable| {
-            try w.appendByte(0x0C);
-            try w.appendByte(if (cancellable) 0x01 else 0x00);
+        .thread_yield => try w.appendSlice(&.{ 0x0C, 0x00 }),
+        .thread_index => try w.appendByte(0x26),
+        .thread_new_indirect => |tni| {
+            try w.appendByte(0x27);
+            try w.writeU32Leb(tni.func_ty_idx);
+            try w.writeU32Leb(tni.table_idx);
         },
+        .thread_resume_later => try w.appendByte(0x28),
+        .thread_suspend => try w.appendSlice(&.{ 0x29, 0x00 }),
+        .thread_suspend_then_resume => try w.appendSlice(&.{ 0x2A, 0x00 }),
+        .thread_yield_then_resume => try w.appendSlice(&.{ 0x2B, 0x00 }),
+        .thread_suspend_then_promote => try w.appendSlice(&.{ 0x2C, 0x00 }),
+        .thread_yield_then_promote => try w.appendSlice(&.{ 0x2D, 0x00 }),
     }
 }
 
@@ -912,11 +924,12 @@ fn writeValType(w: *Writer, vt: ctypes.ValType) EncodeError!void {
         // appear only as `TypeDef` entries. Reaching them here means the
         // AST is malformed; emit as a type index reference to the slot
         // (caller bug — but better than crashing).
-        .record, .variant, .list, .tuple, .flags, .enum_, .option, .result => {
+        .record, .variant, .list, .map, .tuple, .flags, .enum_, .option, .result => {
             const idx = switch (vt) {
                 .record => |i| i,
                 .variant => |i| i,
                 .list => |i| i,
+                .map => |i| i,
                 .tuple => |i| i,
                 .flags => |i| i,
                 .enum_ => |i| i,

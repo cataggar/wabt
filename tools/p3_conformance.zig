@@ -18,6 +18,9 @@ const wasmtime_flags = [_][]const u8{
     "-W", "component-model-async-stackful",
     "-W", "component-model-more-async-builtins",
     "-W", "component-model-error-context",
+    "-W", "component-model-threading",
+    "-W", "component-model-map",
+    "-W", "component-model-implements",
 };
 
 const usage_text =
@@ -266,6 +269,8 @@ pub fn main(init: std.process.Init) !void {
         }
 
         const wat_path = try std.fs.path.join(alloc, &.{ fixtures_dir, wat_file });
+        const custom_wit = try std.fmt.allocPrint(alloc, "{s}/{s}.wit", .{ fixtures_dir, name });
+        const fixture_wit = if (isFile(io, custom_wit)) custom_wit else world_wit;
         const tmp_dir = try std.fmt.allocPrint(alloc, "{s}/p3-{s}", .{ tmp_base, name });
         cwd.deleteTree(io, tmp_dir) catch {};
         try cwd.createDirPath(io, tmp_dir);
@@ -277,25 +282,15 @@ pub fn main(init: std.process.Init) !void {
         const cwasm = try std.fs.path.join(alloc, &.{ tmp_dir, "component.cwasm" });
 
         const step1 = [_][]const u8{ wabt_path, "text", "parse", wat_path, "-o", core };
-        const step2 = [_][]const u8{ wabt_path, "component", "embed", "-w", world_name, world_wit, core, "-o", embed };
+        const step2 = [_][]const u8{ wabt_path, "component", "embed", "-w", world_name, fixture_wit, core, "-o", embed };
         const step3 = [_][]const u8{ wabt_path, "component", "new", embed, "-o", comp };
-        const step4 = [_][]const u8{
-            wasmtime,
-            "compile",
-            wasmtime_flags[0],
-            wasmtime_flags[1],
-            wasmtime_flags[2],
-            wasmtime_flags[3],
-            wasmtime_flags[4],
-            wasmtime_flags[5],
-            wasmtime_flags[6],
-            wasmtime_flags[7],
-            comp,
-            "-o",
-            cwasm,
-        };
+        var step4_list: std.ArrayListUnmanaged([]const u8) = .empty;
+        try step4_list.appendSlice(alloc, &.{ wasmtime, "compile" });
+        try step4_list.appendSlice(alloc, &wasmtime_flags);
+        try step4_list.appendSlice(alloc, &.{ comp, "-o", cwasm });
+        const step4 = step4_list.items;
 
-        const steps = [_][]const []const u8{ &step1, &step2, &step3, &step4 };
+        const steps = [_][]const []const u8{ &step1, &step2, &step3, step4 };
         var step_err: ?[]const u8 = null;
         for (steps) |cmd| {
             const res = try runCmd(alloc, io, init.environ_map, cmd);

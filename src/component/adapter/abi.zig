@@ -402,9 +402,9 @@ fn flattenInner(vt: ctypes.ValType, resolver: TypeResolver, depth: u32) FlatInfo
             .needs_realloc_alloc = true,
             .contains_string = true,
         },
-        .list => |idx| blk: {
-            // list always flattens to (ptr, len) regardless of
-            // element. Element walk only needed to propagate
+        .list, .map => |idx| blk: {
+            // list and map (despecialized to list<tuple<K, V>>) always
+            // flatten to (ptr, len). Walk referenced type only to propagate
             // contains_string.
             const elem_info = resolveAndFlatten(idx, resolver, depth, FlatInfo{ .flat = 1 });
             break :blk .{
@@ -474,6 +474,17 @@ fn flattenTypeDef(td: ctypes.TypeDef, resolver: TypeResolver, depth: u32) FlatIn
                 .needs_memory = true,
                 .needs_realloc_alloc = true,
                 .contains_string = elem_info.contains_string,
+            };
+        },
+        .map => |m| blk: {
+            // CanonicalABI.md: `map<K, V>` despecializes to `list<tuple<K, V>>`.
+            const k_info = flattenInner(m.key, resolver, depth);
+            const v_info = flattenInner(m.value, resolver, depth);
+            break :blk .{
+                .flat = 2,
+                .needs_memory = true,
+                .needs_realloc_alloc = true,
+                .contains_string = k_info.contains_string or v_info.contains_string,
             };
         },
         .tuple => |t| blk: {
@@ -589,8 +600,10 @@ pub fn classifyFunc(ftr: FuncTypeRef) Classification {
         },
     }
 
+    const max_params = if (ft.is_async) MAX_FLAT_ASYNC_PARAMS else MAX_FLAT_PARAMS;
     const need_memory =
         params_have_string_or_list_via_memory or
+        params_flat > max_params or
         results_flat > MAX_FLAT_RESULTS or
         results_have_string_or_list or
         // An async-lowered call writes its result through a caller-supplied
@@ -681,7 +694,8 @@ pub fn classifyFuncLift(ftr: FuncTypeRef) LiftOpts {
         .memory = need_memory,
         .realloc = params_need_realloc,
         .string_encoding = any_string,
-        .needs_post_return = results_need_cleanup,
+        // Async exports return via `task.return` and forbid `post-return` on `canon lift`.
+        .needs_post_return = !ft.is_async and results_need_cleanup,
     };
 }
 
@@ -750,6 +764,13 @@ pub fn lowerCoreSig(
         };
     }
 
+    if (params.items.len > MAX_FLAT_PARAMS) {
+        // Sync lower: params exceeding MAX_FLAT_PARAMS spill to a single
+        // caller-allocated pointer before any indirect result pointer.
+        params.clearRetainingCapacity();
+        try params.append(arena, .i32);
+    }
+
     if (results.items.len > MAX_FLAT_RESULTS) {
         // Indirect result: callee writes into caller-supplied
         // pointer. Core sig becomes (params + ret_ptr) -> ().
@@ -788,7 +809,7 @@ fn flattenSlots(
             try out.append(arena, .i32);
             try out.append(arena, .i32);
         },
-        .list => {
+        .list, .map => {
             try out.append(arena, .i32);
             try out.append(arena, .i32);
         },
@@ -874,6 +895,11 @@ fn flattenTypeDefSlots(
             try out.append(arena, .i32);
             try out.append(arena, .i32);
             _ = l;
+        },
+        .map => |m| {
+            try out.append(arena, .i32);
+            try out.append(arena, .i32);
+            _ = m;
         },
         .resource => try out.append(arena, .i32),
         .future, .stream => try out.append(arena, .i32),
@@ -1327,4 +1353,50 @@ test "lowerCoreSig: result with option<u64>-bearing variant widens joined slot t
     try testing.expectEqual(@as(usize, want.len), sig.params.len);
     try testing.expectEqual(@as(usize, 0), sig.results.len);
     for (want, 0..) |w, idx| try testing.expectEqual(w, sig.params[idx]);
+}
+
+test "classifyFuncLift: async func with map<string, u32> result never requests post-return" {
+    const decls = [_]ctypes.Decl{
+        .{ .type = .{ .map = .{ .key = .string, .value = .u32 } } },
+    };
+    const resolver = TypeResolver{ .inst_decls = &decls, .world_decls = &.{} };
+    const ft = ctypes.FuncType{
+        .params = &.{},
+        .results = .{ .unnamed = .{ .type_idx = 0 } },
+        .is_async = true,
+    };
+    const lo = classifyFuncLift(.{ .func = ft, .resolver = resolver });
+    try std.testing.expect(lo.memory);
+    try std.testing.expect(lo.string_encoding);
+    try std.testing.expect(!lo.needs_post_return);
+}
+
+test "lowerCoreSig: sync func with >16 flat params (9 map<string, u32>) spills params to i32 before retptr" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+
+    const decls = [_]ctypes.Decl{
+        .{ .type = .{ .map = .{ .key = .string, .value = .u32 } } },
+    };
+    const resolver = TypeResolver{ .inst_decls = &decls, .world_decls = &.{} };
+    const params = [_]ctypes.NamedValType{
+        .{ .name = "p0", .type = .{ .type_idx = 0 } },
+        .{ .name = "p1", .type = .{ .type_idx = 0 } },
+        .{ .name = "p2", .type = .{ .type_idx = 0 } },
+        .{ .name = "p3", .type = .{ .type_idx = 0 } },
+        .{ .name = "p4", .type = .{ .type_idx = 0 } },
+        .{ .name = "p5", .type = .{ .type_idx = 0 } },
+        .{ .name = "p6", .type = .{ .type_idx = 0 } },
+        .{ .name = "p7", .type = .{ .type_idx = 0 } },
+        .{ .name = "p8", .type = .{ .type_idx = 0 } },
+    };
+    const ft = ctypes.FuncType{
+        .params = &params,
+        .results = .{ .unnamed = .{ .type_idx = 0 } },
+        .is_async = false,
+    };
+    const sig = try lowerCoreSig(ar, .{ .func = ft, .resolver = resolver });
+    try std.testing.expectEqualSlices(wtypes.ValType, &.{ .i32, .i32 }, sig.params);
+    try std.testing.expectEqual(@as(usize, 0), sig.results.len);
 }
