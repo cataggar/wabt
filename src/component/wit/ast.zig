@@ -142,6 +142,8 @@ pub const ResourceMethod = struct {
     /// Method-local name. Empty for `constructor`.
     name: []const u8 = "",
     func: Func,
+    /// Optional `@external-id("...")` annotation (WASI 0.3.1, 🏷️).
+    external_id: ?[]const u8 = null,
 };
 
 pub const TypeDef = struct {

@@ -257,7 +257,6 @@ const Parser = struct {
                 'n' => { try out.append(self.allocator, '\n'); i += 1; },
                 'r' => { try out.append(self.allocator, '\r'); i += 1; },
                 't' => { try out.append(self.allocator, '\t'); i += 1; },
-                '0' => { try out.append(self.allocator, 0); i += 1; },
                 'u' => {
                     // `\u{HEX}`
                     i += 2; // skip `u{`
@@ -270,9 +269,15 @@ const Parser = struct {
                     try out.appendSlice(self.allocator, utf8_buf[0..n]);
                     i += 1; // skip `}`
                 },
-                else => return error.InvalidEscape,
+                else => {
+                    if (i + 1 >= inner.len) return error.InvalidEscape;
+                    const byte_val = std.fmt.parseInt(u8, inner[i .. i + 2], 16) catch return error.InvalidEscape;
+                    try out.append(self.allocator, byte_val);
+                    i += 2;
+                },
             }
         }
+        if (!std.unicode.utf8ValidateSlice(out.items)) return error.InvalidEscape;
         return out.toOwnedSlice(self.allocator);
     }
 
@@ -430,7 +435,10 @@ const Parser = struct {
         var items = std.ArrayListUnmanaged(ast.InterfaceItem).empty;
         while (true) {
             const t = try self.nextNonDoc();
-            if (t.tag == .rbrace) break;
+            if (t.tag == .rbrace) {
+                try self.rejectExternalId(t);
+                break;
+            }
             const item = try self.parseInterfaceItem(t);
             try items.append(self.allocator, item);
         }
@@ -511,6 +519,7 @@ const Parser = struct {
         var fields = std.ArrayListUnmanaged(ast.Field).empty;
         while (true) {
             const t = try self.nextNonDoc();
+            try self.rejectExternalId(t);
             if (t.tag == .rbrace) break;
             const field_docs = self.takeDocs();
             const field_name = try self.identText(t);
@@ -534,6 +543,7 @@ const Parser = struct {
         var cases = std.ArrayListUnmanaged(ast.Case).empty;
         while (true) {
             const t = try self.nextNonDoc();
+            try self.rejectExternalId(t);
             if (t.tag == .rbrace) break;
             const case_docs = self.takeDocs();
             const case_name = try self.identText(t);
@@ -559,6 +569,7 @@ const Parser = struct {
         var names = std.ArrayListUnmanaged([]const u8).empty;
         while (true) {
             const t = try self.nextNonDoc();
+            try self.rejectExternalId(t);
             if (t.tag == .rbrace) break;
             const n = try self.identText(t);
             try names.append(self.allocator, n);
@@ -578,6 +589,7 @@ const Parser = struct {
         var names = std.ArrayListUnmanaged([]const u8).empty;
         while (true) {
             const t = try self.nextNonDoc();
+            try self.rejectExternalId(t);
             if (t.tag == .rbrace) break;
             const n = try self.identText(t);
             try names.append(self.allocator, n);
@@ -608,8 +620,12 @@ const Parser = struct {
         var methods = std.ArrayListUnmanaged(ast.ResourceMethod).empty;
         while (true) {
             const t = try self.nextNonDoc();
-            if (t.tag == .rbrace) break;
+            if (t.tag == .rbrace) {
+                try self.rejectExternalId(t);
+                break;
+            }
             const m_docs = self.takeDocs();
+            const m_ext_id = self.takeExternalId();
             switch (t.tag) {
                 .kw_constructor => {
                     const f = try self.parseFuncSignature(false);
@@ -619,6 +635,7 @@ const Parser = struct {
                         .kind = .constructor,
                         .name = "",
                         .func = f,
+                        .external_id = m_ext_id,
                     });
                 },
                 .id, .explicit_id => {
@@ -643,6 +660,7 @@ const Parser = struct {
                         .kind = kind,
                         .name = m_name,
                         .func = f,
+                        .external_id = m_ext_id,
                     });
                 },
                 else => return self.failTok(t, "expected `constructor` or method declaration"),
@@ -867,7 +885,10 @@ const Parser = struct {
         var items = std.ArrayListUnmanaged(ast.WorldItem).empty;
         while (true) {
             const t = try self.nextNonDoc();
-            if (t.tag == .rbrace) break;
+            if (t.tag == .rbrace) {
+                try self.rejectExternalId(t);
+                break;
+            }
             const item = try self.parseWorldItem(t);
             try items.append(self.allocator, item);
         }
@@ -896,29 +917,24 @@ const Parser = struct {
                 return .{ .use = u };
             },
             .kw_type => {
-                var td = try self.parseTypeAlias(docs);
-                td.external_id = ext_id;
-                return .{ .type = td };
+                if (ext_id != null) return self.failTok(head, "`@external-id` is not allowed on world typedefs");
+                return .{ .type = try self.parseTypeAlias(docs) };
             },
             .kw_record => {
-                var td = try self.parseRecord(docs);
-                td.external_id = ext_id;
-                return .{ .type = td };
+                if (ext_id != null) return self.failTok(head, "`@external-id` is not allowed on world typedefs");
+                return .{ .type = try self.parseRecord(docs) };
             },
             .kw_variant => {
-                var td = try self.parseVariant(docs);
-                td.external_id = ext_id;
-                return .{ .type = td };
+                if (ext_id != null) return self.failTok(head, "`@external-id` is not allowed on world typedefs");
+                return .{ .type = try self.parseVariant(docs) };
             },
             .kw_enum => {
-                var td = try self.parseEnum(docs);
-                td.external_id = ext_id;
-                return .{ .type = td };
+                if (ext_id != null) return self.failTok(head, "`@external-id` is not allowed on world typedefs");
+                return .{ .type = try self.parseEnum(docs) };
             },
             .kw_flags => {
-                var td = try self.parseFlags(docs);
-                td.external_id = ext_id;
-                return .{ .type = td };
+                if (ext_id != null) return self.failTok(head, "`@external-id` is not allowed on world typedefs");
+                return .{ .type = try self.parseFlags(docs) };
             },
             .kw_include => {
                 if (ext_id != null) return self.failTok(head, "`@external-id` is not allowed on `include`");
@@ -961,11 +977,14 @@ const Parser = struct {
                         var items = std.ArrayListUnmanaged(ast.InterfaceItem).empty;
                         while (true) {
                             const t = try self.nextNonDoc();
-                            if (t.tag == .rbrace) break;
+                            if (t.tag == .rbrace) {
+                                try self.rejectExternalId(t);
+                                break;
+                            }
                             const it = try self.parseInterfaceItem(t);
                             try items.append(self.allocator, it);
                         }
-                        _ = try self.expect(.semicolon);
+                        _ = try self.eatIf(.semicolon);
                         return .{ .named_interface = .{ .docs = docs, .name = head_text, .items = try items.toOwnedSlice(self.allocator), .external_id = ext_id } };
                     },
                     .id, .explicit_id => {
@@ -1025,18 +1044,7 @@ const Parser = struct {
                                     .external_id = ext_id,
                                 } };
                             },
-                            .at => {
-                                // `<plain-name>: <iface>@<semver>;` (🏷️ implements, in-package)
-                                _ = try self.nextTok();
-                                _ = try self.parseSemverText();
-                                _ = try self.expect(.semicolon);
-                                return .{ .named_interface_ref = .{
-                                    .docs = docs,
-                                    .name = head_text,
-                                    .ref = .{ .name = second_text },
-                                    .external_id = ext_id,
-                                } };
-                            },
+                            .at => return self.failTok(after_second, "version `@...` requires a qualified `ns:pkg/iface@ver` path"),
                             .semicolon => {
                                 // `<plain-name>: <iface>;` (🏷️ implements, in-package)
                                 _ = try self.nextTok();

@@ -367,11 +367,12 @@ pub const Lexer = struct {
                 return .{ .tag = .string_literal, .span = .{ .start = start, .end = self.pos } };
             }
             if (cc == '\n' or cc == '\r') return error.UnterminatedString;
+            if (cc < 0x20 or cc == 0x7F) return error.UnexpectedChar;
             if (cc == '\\') {
                 self.advance();
                 const esc = self.peek() orelse return error.UnterminatedString;
                 switch (esc) {
-                    '"', '\\', 'n', 'r', 't', '0', '\'' => self.advance(),
+                    '"', '\\', 'n', 'r', 't', '\'' => self.advance(),
                     'u' => {
                         self.advance();
                         if ((self.peek() orelse 0) != '{') return error.InvalidEscape;
@@ -386,7 +387,14 @@ pub const Lexer = struct {
                         if (digits == 0 or (self.peek() orelse 0) != '}') return error.InvalidEscape;
                         self.advance();
                     },
-                    else => return error.InvalidEscape,
+                    else => {
+                        // Core Wasm string grammar: two-hex-digit byte escape `\XX`.
+                        if (!std.ascii.isHex(esc)) return error.InvalidEscape;
+                        self.advance();
+                        const esc2 = self.peek() orelse return error.InvalidEscape;
+                        if (!std.ascii.isHex(esc2)) return error.InvalidEscape;
+                        self.advance();
+                    },
                 }
                 continue;
             }

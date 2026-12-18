@@ -46,6 +46,8 @@ pub const FuncRef = struct {
     /// the resource binding's slot); compound-type references
     /// stay as `.type_idx` pointing at a `TypeSlot.typedef` entry.
     sig: ctypes.FuncType,
+    /// Optional extern name attributes on the interface func export (`@external-id`).
+    attributes: []const ctypes.ExternNameAttribute = &.{},
 };
 
 /// A top-level world func extern (`import|export name: func(...);`).
@@ -589,7 +591,7 @@ fn decodeInterfaceBody(arena: Allocator, inst: ctypes.InstanceTypeDecl) DecodeEr
     // shared by several exports, and an export need not immediately follow its
     // type def, so collect exports here and resolve their sigs from the slot
     // table after the walk (cataggar/wabt#327).
-    const FuncExport = struct { name: []const u8, slot: u32 };
+    const FuncExport = struct { name: []const u8, slot: u32, attributes: []const ctypes.ExternNameAttribute = &.{} };
     var func_exports = std.ArrayListUnmanaged(FuncExport).empty;
 
     var j: usize = 0;
@@ -630,7 +632,7 @@ fn decodeInterfaceBody(arena: Allocator, inst: ctypes.InstanceTypeDecl) DecodeEr
                         // type may be shared by multiple exports and need not
                         // immediately follow its type def, so just record the
                         // (name, slot) pair; resolve after the walk.
-                        try func_exports.append(arena, .{ .name = e.name, .slot = func_type_idx });
+                        try func_exports.append(arena, .{ .name = e.name, .slot = func_type_idx, .attributes = e.attributes });
                     },
                     else => return error.UnsupportedShape,
                 }
@@ -661,6 +663,7 @@ fn decodeInterfaceBody(arena: Allocator, inst: ctypes.InstanceTypeDecl) DecodeEr
         funcs[idx] = .{
             .name = fe.name,
             .sig = try resolveFuncSig(arena, slots.items, sig),
+            .attributes = fe.attributes,
         };
     }
 

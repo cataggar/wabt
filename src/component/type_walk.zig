@@ -332,7 +332,7 @@ pub fn cloneTypeDef(
                     break :named .{ .named = dst };
                 },
             };
-            break :blk .{ .func = .{ .params = params, .results = results } };
+            break :blk .{ .func = .{ .params = params, .results = results, .is_async = f.is_async } };
         },
         .component => return error.UnsupportedAdapterShape,
         .instance => |i| .{ .instance = .{ .decls = try cloneInstanceBody(arena, i.decls, type_remap, depth + 1) } },
@@ -354,10 +354,12 @@ pub fn cloneInstanceBody(
             .import => |im| .{ .import = .{
                 .name = try arena.dupe(u8, im.name),
                 .desc = try cloneExternDesc(arena, im.desc, type_remap, depth),
+                .attributes = try cloneExternNameAttributes(arena, im.attributes),
             } },
             .@"export" => |e| .{ .@"export" = .{
                 .name = try arena.dupe(u8, e.name),
                 .desc = try cloneExternDesc(arena, e.desc, type_remap, depth),
+                .attributes = try cloneExternNameAttributes(arena, e.attributes),
                 .sort_idx = e.sort_idx,
             } },
         };
