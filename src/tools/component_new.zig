@@ -4141,6 +4141,8 @@ fn buildComponentShimFixup(
                         .borrow_handle_idx = &borrow_handle_idx,
                         .comp_type_idx = &comp_type_idx,
                         .order = &order,
+                        .elem_owner = ext.qualified_name,
+                        .type_owners_all = &type_owners_all,
                     };
                     for (ext.funcs) |fn_ref| {
                         if (!std.mem.eql(u8, fn_ref.name, fn_name)) continue;
@@ -4612,6 +4614,8 @@ fn buildComponentShimFixup(
             .borrow_handle_idx = &borrow_handle_idx,
             .comp_type_idx = &comp_type_idx,
             .order = &order,
+            .elem_owner = ext.qualified_name,
+            .type_owners_all = &type_owners_all,
         };
         const start: u32 = @intCast(captured_funcs.items.len);
         const lift_resolver = abi.TypeResolver{

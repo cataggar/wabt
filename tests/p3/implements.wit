@@ -1,0 +1,14 @@
+package local:p@0.1.0;
+
+interface store {
+    get: func(key: u32) -> u32;
+}
+
+world hello {
+    @external-id("user-db")
+    import users: store;
+    @external-id("catalog-db")
+    import catalog: store;
+    @external-id("merged-store")
+    export merged: store;
+}
