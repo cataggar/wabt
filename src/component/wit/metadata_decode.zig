@@ -87,7 +87,7 @@ pub const TypeSlot = union(enum) {
     /// `.@"export"` decl with `.type.eq{target}` desc — binds
     /// `name` to a slot that mirrors `target`. Used for
     /// `use`-imported types and named compound typedefs.
-    export_eq: struct { name: []const u8, target: u32 },
+    export_eq: struct { name: []const u8, target: u32, attributes: []const ctypes.ExternNameAttribute = &.{} },
     /// `.@"export"` decl with `.type.sub_resource` desc — local
     /// `resource R {}` declaration. Carries the resource's WIT
     /// name.
@@ -621,6 +621,7 @@ fn decodeInterfaceBody(arena: Allocator, inst: ctypes.InstanceTypeDecl) DecodeEr
                             try slots.append(arena, .{ .export_eq = .{
                                 .name = e.name,
                                 .target = target,
+                                .attributes = e.attributes,
                             } });
                         },
                         .sub_resource => {

@@ -646,7 +646,7 @@ fn checkValTypeForHandle(
     vt: ctypes.ValType,
     depth: u32,
 ) EncodeError!void {
-    if (depth >= 32) return;
+    if (depth >= 32) return error.InvalidWit;
     switch (vt) {
         .own, .borrow, .error_context => return error.InvalidWit,
         .type_idx, .record, .variant, .list, .map, .tuple, .flags, .enum_, .option, .result => |i| {
@@ -663,7 +663,7 @@ fn checkTypeDefForHandle(
     td: ctypes.TypeDef,
     depth: u32,
 ) EncodeError!void {
-    if (depth >= 32) return;
+    if (depth >= 32) return error.InvalidWit;
     switch (td) {
         .resource, .future, .stream => return error.InvalidWit,
         .val => |v| try checkValTypeForHandle(decls, outer_decls, v, depth),

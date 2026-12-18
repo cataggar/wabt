@@ -1148,6 +1148,7 @@ fn buildExportInterfaceComponent(
         const src = imp_res.get(rn).?;
         try exports.append(ar, .{
             .name = rn,
+            .attributes = findTypeExportAttributes(ext.inst_decls, rn),
             .sort_idx = .{ .sort = .type, .idx = src },
             .desc = .{ .type = .{ .eq = src } },
         });
@@ -1278,19 +1279,50 @@ fn parseThreadField(field: []const u8, is_root: bool) ?ThreadIntrinsic {
     return null;
 }
 
-/// Parse additional no-memory upstream wit-component `$root` intrinsics so
-/// guests combining `$root` threading/context with other `$root` built-ins work.
-fn parseRootNoMemCanon(field: []const u8) ?ctypes.Canon {
-    if (std.mem.eql(u8, field, "[backpressure-inc]")) return .backpressure_inc;
-    if (std.mem.eql(u8, field, "[backpressure-dec]")) return .backpressure_dec;
-    if (std.mem.eql(u8, field, "[task-cancel]")) return .task_cancel;
-    if (std.mem.eql(u8, field, "[subtask-drop]")) return .subtask_drop;
-    if (std.mem.eql(u8, field, "[subtask-cancel]")) return .{ .subtask_cancel = false };
-    if (std.mem.eql(u8, field, "[subtask-cancel-async]")) return .{ .subtask_cancel = true };
-    if (std.mem.eql(u8, field, "[waitable-set-new]")) return .waitable_set_new;
-    if (std.mem.eql(u8, field, "[waitable-set-drop]")) return .waitable_set_drop;
-    if (std.mem.eql(u8, field, "[waitable-join]")) return .waitable_join;
-    if (std.mem.eql(u8, field, "[error-context-drop]")) return .error_context_drop;
+fn findTypeExportAttributes(inst_decls: []const ctypes.Decl, name: []const u8) []const ctypes.ExternNameAttribute {
+    for (inst_decls) |d| switch (d) {
+        .@"export" => |e| if (e.desc == .type and std.mem.eql(u8, e.name, name)) return e.attributes,
+        else => {},
+    };
+    return &.{};
+}
+
+fn sigEquals(
+    sig: ?core_imports.FuncSig,
+    expected_params: []const wabt.types.ValType,
+    expected_results: []const wabt.types.ValType,
+) bool {
+    const s = sig orelse return false;
+    return std.mem.eql(wabt.types.ValType, s.params, expected_params) and
+        std.mem.eql(wabt.types.ValType, s.results, expected_results);
+}
+
+/// Parse additional no-memory upstream wit-component `$root` intrinsics and
+/// verify their declared core import signatures match the canonical ABI.
+fn parseRootNoMemCanon(field: []const u8, sig: ?core_imports.FuncSig) ?ctypes.Canon {
+    const none = [_]wabt.types.ValType{};
+    const one_i32 = [_]wabt.types.ValType{.i32};
+    const two_i32 = [_]wabt.types.ValType{ .i32, .i32 };
+    if (std.mem.eql(u8, field, "[backpressure-inc]"))
+        return if (sigEquals(sig, &none, &none)) .backpressure_inc else null;
+    if (std.mem.eql(u8, field, "[backpressure-dec]"))
+        return if (sigEquals(sig, &none, &none)) .backpressure_dec else null;
+    if (std.mem.eql(u8, field, "[task-cancel]"))
+        return if (sigEquals(sig, &none, &none)) .task_cancel else null;
+    if (std.mem.eql(u8, field, "[subtask-drop]"))
+        return if (sigEquals(sig, &one_i32, &none)) .subtask_drop else null;
+    if (std.mem.eql(u8, field, "[subtask-cancel]"))
+        return if (sigEquals(sig, &one_i32, &one_i32)) .{ .subtask_cancel = false } else null;
+    if (std.mem.eql(u8, field, "[subtask-cancel-async]"))
+        return if (sigEquals(sig, &one_i32, &one_i32)) .{ .subtask_cancel = true } else null;
+    if (std.mem.eql(u8, field, "[waitable-set-new]"))
+        return if (sigEquals(sig, &none, &one_i32)) .waitable_set_new else null;
+    if (std.mem.eql(u8, field, "[waitable-set-drop]"))
+        return if (sigEquals(sig, &one_i32, &none)) .waitable_set_drop else null;
+    if (std.mem.eql(u8, field, "[waitable-join]"))
+        return if (sigEquals(sig, &two_i32, &none)) .waitable_join else null;
+    if (std.mem.eql(u8, field, "[error-context-drop]"))
+        return if (sigEquals(sig, &one_i32, &none)) .error_context_drop else null;
     return null;
 }
 
@@ -1861,6 +1893,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
         for (shape.resources) |name| {
             try inst_decls.append(ar, .{ .@"export" = .{
                 .name = name,
+                .attributes = findTypeExportAttributes(shape.inst_decls, name),
                 .desc = .{ .type = .sub_resource },
             } });
             try local_resource_idx.put(ar, name, local_type_idx);
@@ -2408,7 +2441,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
                             ctypes.Canon{ .context_set = .{ .ty = cf.ty, .slot = cf.slot } }
                         else
                             ctypes.Canon{ .context_get = .{ .ty = cf.ty, .slot = cf.slot } })
-                    else if (parseRootNoMemCanon(field)) |dc|
+                    else if (parseRootNoMemCanon(field, fe.sig)) |dc|
                         dc
                     else
                         return error.UnsupportedAsyncIntrinsic;
@@ -3383,7 +3416,7 @@ fn buildComponentShimFixup(
                     } else if (is_root) {
                         if (parseRootContextField(f, imp_sig)) |cf| {
                             fields[k] = .{ .name = f, .is_mem_op = false, .context_field = cf };
-                        } else if (parseRootNoMemCanon(f)) |dc| {
+                        } else if (parseRootNoMemCanon(f, imp_sig)) |dc| {
                             fields[k] = .{ .name = f, .is_mem_op = false, .direct_canon = dc };
                         } else {
                             return error.UnsupportedAsyncIntrinsic;
@@ -4858,6 +4891,7 @@ fn buildComponentShimFixup(
                 const idx = local_named_idx.get(e.name) orelse continue;
                 try type_exports.append(ar, .{
                     .name = e.name,
+                    .attributes = e.attributes,
                     .sort_idx = .{ .sort = .type, .idx = idx },
                 });
             }
@@ -9072,4 +9106,125 @@ test "buildComponent: propagates interface-member @external-id on fast-path impo
         else => {},
     };
     try testing.expect(saw_exp_attr);
+}
+
+test "buildComponent: 17-u32 sync import spills params to i32 with memory opt" {
+    const wit2 =
+        \\package local:big@0.1.0;
+        \\interface api {
+        \\    many: func(
+        \\        a0: u32, a1: u32, a2: u32, a3: u32, a4: u32, a5: u32, a6: u32, a7: u32,
+        \\        a8: u32, a9: u32, a10: u32, a11: u32, a12: u32, a13: u32, a14: u32, a15: u32,
+        \\        a16: u32,
+        \\    ) -> u32;
+        \\}
+        \\interface run {
+        \\    go: func() -> u32;
+        \\}
+        \\world app {
+        \\    import api;
+        \\    export run;
+        \\}
+    ;
+    const wat =
+        \\(module
+        \\  (import "local:big/api@0.1.0" "many" (func $many (param i32) (result i32)))
+        \\  (memory (export "memory") 1)
+        \\  (func (export "local:big/run@0.1.0#go") (result i32)
+        \\    (call $many (i32.const 0)))
+        \\)
+    ;
+    const core = try buildCoreFromWat(testing.allocator, wat, wit2, "app");
+    defer testing.allocator.free(core);
+
+    const comp_bytes = try buildComponent(testing.allocator, core);
+    defer testing.allocator.free(comp_bytes);
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const loaded = try loader.load(comp_bytes, arena.allocator());
+
+    var saw_lower_with_mem = false;
+    for (loaded.canons) |c| switch (c) {
+        .lower => |l| for (l.opts) |opt| {
+            if (opt == .memory) saw_lower_with_mem = true;
+        },
+        else => {},
+    };
+    try testing.expect(saw_lower_with_mem);
+}
+
+test "buildComponent: propagates resource and record @external-id and rejects bad $root intrinsic sig" {
+    const wit =
+        \\package local:resattr@0.1.0;
+        \\interface api {
+        \\    @external-id("api.item")
+        \\    resource item {
+        \\        @external-id("api.item.id")
+        \\        id: func() -> u32;
+        \\    }
+        \\}
+        \\world app {
+        \\    import api;
+        \\    export api;
+        \\}
+    ;
+    const wat =
+        \\(module
+        \\  (import "local:resattr/api@0.1.0" "[method]item.id" (func $id (param i32) (result i32)))
+        \\  (func (export "local:resattr/api@0.1.0#[method]item.id") (param i32) (result i32)
+        \\    (local.get 0))
+        \\)
+    ;
+    const core = try buildCoreFromWat(testing.allocator, wat, wit, "app");
+    defer testing.allocator.free(core);
+
+    const comp_bytes = try buildComponent(testing.allocator, core);
+    defer testing.allocator.free(comp_bytes);
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const loaded = try loader.load(comp_bytes, arena.allocator());
+
+    // Fast-path imported resource carries @external-id("api.item").
+    const imp_td = loaded.types[loaded.imports[0].desc.instance];
+    var saw_imp_res_attr = false;
+    for (imp_td.instance.decls) |d| switch (d) {
+        .@"export" => |e| if (std.mem.eql(u8, e.name, "item") and e.attributes.len == 1 and std.mem.eql(u8, e.attributes[0].external_id, "api.item")) {
+            saw_imp_res_attr = true;
+        },
+        else => {},
+    };
+    try testing.expect(saw_imp_res_attr);
+
+    // Nested export sub-component carries @external-id on both resource and method.
+    try testing.expectEqual(@as(usize, 1), loaded.components.len);
+    var saw_exp_res_attr = false;
+    var saw_exp_fn_attr = false;
+    for (loaded.components[0].exports) |e| {
+        if (std.mem.eql(u8, e.name, "item") and e.attributes.len == 1 and std.mem.eql(u8, e.attributes[0].external_id, "api.item")) {
+            saw_exp_res_attr = true;
+        }
+        if (std.mem.eql(u8, e.name, "[method]item.id") and e.attributes.len == 1 and std.mem.eql(u8, e.attributes[0].external_id, "api.item.id")) {
+            saw_exp_fn_attr = true;
+        }
+    }
+    try testing.expect(saw_exp_res_attr and saw_exp_fn_attr);
+
+    // Wrong signature for `$root` `[backpressure-inc]` (takes i32 instead of ()->()) must fail.
+    const bad_bp_wit =
+        \\package local:p@0.1.0;
+        \\interface run { run: async func() -> result; }
+        \\world hello { export run; }
+    ;
+    const bad_bp_wat =
+        \\(module
+        \\  (import "[task-return]local:p/run@0.1.0#run" "task-return" (func (param i32)))
+        \\  (import "$root" "[backpressure-inc]" (func (param i32)))
+        \\  (func (export "local:p/run@0.1.0#run") (call 0 (i32.const 0)))
+        \\)
+    ;
+    const bad_bp_core = try buildCoreFromWat(testing.allocator, bad_bp_wat, bad_bp_wit, "hello");
+    defer testing.allocator.free(bad_bp_core);
+    try testing.expectError(error.UnsupportedAsyncIntrinsic, buildComponent(testing.allocator, bad_bp_core));
 }

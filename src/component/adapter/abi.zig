@@ -600,8 +600,10 @@ pub fn classifyFunc(ftr: FuncTypeRef) Classification {
         },
     }
 
+    const max_params = if (ft.is_async) MAX_FLAT_ASYNC_PARAMS else MAX_FLAT_PARAMS;
     const need_memory =
         params_have_string_or_list_via_memory or
+        params_flat > max_params or
         results_flat > MAX_FLAT_RESULTS or
         results_have_string_or_list or
         // An async-lowered call writes its result through a caller-supplied
