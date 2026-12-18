@@ -341,7 +341,7 @@ fn loadInner(data: []const u8, allocator: std.mem.Allocator, options: LoadOption
                     // Every canon kind except `.lift` contributes a slot
                     // to the core-func indexspace.
                     const contributes = switch (c) {
-                        .lower, .resource_drop, .resource_new, .resource_rep, .future_new, .future_read, .future_write, .future_cancel_read, .future_cancel_write, .future_drop_readable, .future_drop_writable, .stream_new, .stream_read, .stream_write, .stream_cancel_read, .stream_cancel_write, .stream_drop_readable, .stream_drop_writable, .error_context_new, .error_context_debug_message, .error_context_drop, .task_return, .waitable_set_new, .waitable_set_wait, .waitable_set_poll, .waitable_set_drop, .waitable_join, .task_cancel, .subtask_cancel, .subtask_drop, .context_get, .context_set, .backpressure_inc, .backpressure_dec, .thread_yield => true,
+                        .lower, .resource_drop, .resource_new, .resource_rep, .future_new, .future_read, .future_write, .future_cancel_read, .future_cancel_write, .future_drop_readable, .future_drop_writable, .stream_new, .stream_read, .stream_write, .stream_cancel_read, .stream_cancel_write, .stream_drop_readable, .stream_drop_writable, .error_context_new, .error_context_debug_message, .error_context_drop, .task_return, .waitable_set_new, .waitable_set_wait, .waitable_set_poll, .waitable_set_drop, .waitable_join, .task_cancel, .subtask_cancel, .subtask_drop, .context_get, .context_set, .backpressure_inc, .backpressure_dec, .thread_yield, .thread_index, .thread_new_indirect, .thread_resume_later, .thread_suspend, .thread_suspend_then_resume, .thread_yield_then_resume, .thread_suspend_then_promote, .thread_yield_then_promote => true,
                         .lift => false,
                     };
                     if (contributes) try core_func_indexspace.append(allocator, .{ .canon = local_idx });
@@ -951,8 +951,43 @@ fn parseCanon(reader: *BinaryReader, allocator: std.mem.Allocator) LoadError!cty
         0x24 => .backpressure_inc,
         0x25 => .backpressure_dec,
         0x0C => .{ .thread_yield = (try reader.readByte()) != 0 },
+        0x26 => .thread_index,
+        0x27 => blk: {
+            const func_ty_idx = try reader.readU32();
+            const table_idx = try reader.readU32();
+            break :blk .{ .thread_new_indirect = .{
+                .func_ty_idx = func_ty_idx,
+                .table_idx = table_idx,
+            } };
+        },
+        0x28 => .thread_resume_later,
+        0x29 => blk: {
+            try readZeroByte(reader);
+            break :blk .thread_suspend;
+        },
+        0x2A => blk: {
+            try readZeroByte(reader);
+            break :blk .thread_suspend_then_resume;
+        },
+        0x2B => blk: {
+            try readZeroByte(reader);
+            break :blk .thread_yield_then_resume;
+        },
+        0x2C => blk: {
+            try readZeroByte(reader);
+            break :blk .thread_suspend_then_promote;
+        },
+        0x2D => blk: {
+            try readZeroByte(reader);
+            break :blk .thread_yield_then_promote;
+        },
         else => error.InvalidEncoding,
     };
+}
+
+/// Read the required `0x00` legacy cancellation byte (WebAssembly/component-model#716).
+fn readZeroByte(reader: *BinaryReader) LoadError!void {
+    if ((try reader.readByte()) != 0x00) return error.InvalidEncoding;
 }
 
 /// Read an `async?` immediate: `0x00` → false, `0x01` → true.
@@ -1739,4 +1774,63 @@ test "round-trip stream-family + error-context canons through writer + loader (#
     try std.testing.expect(loaded.canons[7].error_context_new[0] == .memory);
     try std.testing.expect(loaded.canons[8].error_context_debug_message[0] == .realloc);
     try std.testing.expect(loaded.canons[9] == .error_context_drop);
+}
+
+test "loader/writer round-trip: WASI 0.3.3 cooperative threading canons (0x26..0x2d) + context slot 1" {
+    const writer = @import("writer.zig");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const canons = [_]ctypes.Canon{
+        .thread_index,
+        .{ .thread_new_indirect = .{ .func_ty_idx = 2, .table_idx = 5 } },
+        .thread_resume_later,
+        .thread_suspend,
+        .thread_suspend_then_resume,
+        .thread_yield_then_resume,
+        .thread_suspend_then_promote,
+        .thread_yield_then_promote,
+        .{ .context_get = .{ .ty = .i32, .slot = 1 } },
+        .{ .context_set = .{ .ty = .i32, .slot = 1 } },
+    };
+    const comp = ctypes.Component{
+        .core_modules = &.{},
+        .core_instances = &.{},
+        .core_types = &.{},
+        .components = &.{},
+        .instances = &.{},
+        .aliases = &.{},
+        .types = &.{},
+        .canons = &canons,
+        .imports = &.{},
+        .exports = &.{},
+    };
+
+    const bytes = try writer.encode(std.testing.allocator, &comp);
+    defer std.testing.allocator.free(bytes);
+
+    const loaded = try load(bytes, a);
+    try std.testing.expectEqual(canons.len, loaded.canons.len);
+    try std.testing.expectEqual(canons.len, loaded.core_func_indexspace.len);
+    try std.testing.expect(loaded.canons[0] == .thread_index);
+    try std.testing.expect(loaded.canons[1] == .thread_new_indirect);
+    try std.testing.expectEqual(@as(u32, 2), loaded.canons[1].thread_new_indirect.func_ty_idx);
+    try std.testing.expectEqual(@as(u32, 5), loaded.canons[1].thread_new_indirect.table_idx);
+    try std.testing.expect(loaded.canons[2] == .thread_resume_later);
+    try std.testing.expect(loaded.canons[3] == .thread_suspend);
+    try std.testing.expect(loaded.canons[4] == .thread_suspend_then_resume);
+    try std.testing.expect(loaded.canons[5] == .thread_yield_then_resume);
+    try std.testing.expect(loaded.canons[6] == .thread_suspend_then_promote);
+    try std.testing.expect(loaded.canons[7] == .thread_yield_then_promote);
+    try std.testing.expect(loaded.canons[8] == .context_get);
+    try std.testing.expectEqual(@as(u32, 1), loaded.canons[8].context_get.slot);
+    try std.testing.expect(loaded.canons[9] == .context_set);
+    try std.testing.expectEqual(@as(u32, 1), loaded.canons[9].context_set.slot);
+
+    // Non-zero trailing byte on 0x29..0x2d must be rejected (component-model#716).
+    for ([_]u8{ 0x29, 0x2A, 0x2B, 0x2C, 0x2D }) |tag| {
+        var r = BinaryReader{ .data = &.{ tag, 0x01 } };
+        try std.testing.expectError(error.InvalidEncoding, parseCanon(&r, a));
+    }
 }

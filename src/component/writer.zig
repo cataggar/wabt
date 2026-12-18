@@ -711,6 +711,18 @@ fn writeCanon(w: *Writer, c: ctypes.Canon) EncodeError!void {
             try w.appendByte(0x0C);
             try w.appendByte(if (cancellable) 0x01 else 0x00);
         },
+        .thread_index => try w.appendByte(0x26),
+        .thread_new_indirect => |tni| {
+            try w.appendByte(0x27);
+            try w.writeU32Leb(tni.func_ty_idx);
+            try w.writeU32Leb(tni.table_idx);
+        },
+        .thread_resume_later => try w.appendByte(0x28),
+        .thread_suspend => try w.appendSlice(&.{ 0x29, 0x00 }),
+        .thread_suspend_then_resume => try w.appendSlice(&.{ 0x2A, 0x00 }),
+        .thread_yield_then_resume => try w.appendSlice(&.{ 0x2B, 0x00 }),
+        .thread_suspend_then_promote => try w.appendSlice(&.{ 0x2C, 0x00 }),
+        .thread_yield_then_promote => try w.appendSlice(&.{ 0x2D, 0x00 }),
     }
 }
 

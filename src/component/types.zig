@@ -379,6 +379,12 @@ pub const CanonContext = struct {
     slot: u32,
 };
 
+/// `{ func_ty_idx, table_idx }` payload for `thread.new-indirect` (binary `0x27`).
+pub const CanonThreadNewIndirect = struct {
+    func_ty_idx: u32,
+    table_idx: u32,
+};
+
 /// Canonical function definitions.
 pub const Canon = union(enum) {
     /// Lift a core function to a component function.
@@ -463,6 +469,24 @@ pub const Canon = union(enum) {
     /// `thread.yield <cancellable>` (binary `0x0c`). Lowers to a core func
     /// of type `(func (result i32))`.
     thread_yield: bool,
+
+    // ── WASI 0.3.3 component-model cooperative threading (🧵) built-ins ──
+    /// `thread.index` (binary `0x26`). Lowers to `(func (result i32))`.
+    thread_index,
+    /// `thread.new-indirect <core:typeidx> <core:tableidx>` (binary `0x27`).
+    thread_new_indirect: CanonThreadNewIndirect,
+    /// `thread.resume-later` (binary `0x28`). Lowers to `(func (param i32))`.
+    thread_resume_later,
+    /// `thread.suspend` (binary `0x29 0x00`). Lowers to `(func (result i32))`.
+    thread_suspend,
+    /// `thread.suspend-then-resume` (binary `0x2a 0x00`). Lowers to `(func (param i32) (result i32))`.
+    thread_suspend_then_resume,
+    /// `thread.yield-then-resume` (binary `0x2b 0x00`). Lowers to `(func (param i32) (result i32))`.
+    thread_yield_then_resume,
+    /// `thread.suspend-then-promote` (binary `0x2c 0x00`). Lowers to `(func (param i32) (result i32))`.
+    thread_suspend_then_promote,
+    /// `thread.yield-then-promote` (binary `0x2d 0x00`). Lowers to `(func (param i32) (result i32))`.
+    thread_yield_then_promote,
 };
 
 // ── Imports and exports ─────────────────────────────────────────────────────
