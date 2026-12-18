@@ -67,6 +67,10 @@ pub fn collectTypeDefRefs(
             if (c.type) |vt| try collectValTypeRefs(arena, vt, out, depth);
         },
         .list => |l| try collectValTypeRefs(arena, l.element, out, depth),
+        .map => |m| {
+            try collectValTypeRefs(arena, m.key, out, depth);
+            try collectValTypeRefs(arena, m.value, out, depth);
+        },
         .tuple => |t| for (t.fields) |f| try collectValTypeRefs(arena, f, out, depth),
         .flags, .enum_ => {},
         .option => |o| try collectValTypeRefs(arena, o.inner, out, depth),
@@ -112,6 +116,7 @@ pub fn collectValTypeRefs(
         .record => |idx| try out.append(arena, idx),
         .variant => |idx| try out.append(arena, idx),
         .list => |idx| try out.append(arena, idx),
+        .map => |idx| try out.append(arena, idx),
         .tuple => |idx| try out.append(arena, idx),
         .flags => |idx| try out.append(arena, idx),
         .enum_ => |idx| try out.append(arena, idx),
@@ -264,6 +269,10 @@ pub fn cloneTypeDef(
             break :blk .{ .variant = .{ .cases = cases } };
         },
         .list => |l| .{ .list = .{ .element = try cloneValType(arena, l.element, type_remap, depth) } },
+        .map => |m| .{ .map = .{
+            .key = try cloneValType(arena, m.key, type_remap, depth),
+            .value = try cloneValType(arena, m.value, type_remap, depth),
+        } },
         .tuple => |t| blk: {
             const fields = try arena.alloc(ctypes.ValType, t.fields.len);
             for (t.fields, fields) |src, *dst| dst.* = try cloneValType(arena, src, type_remap, depth);
@@ -404,6 +413,7 @@ pub fn cloneValType(
         .record => |idx| .{ .record = remap(type_remap, idx) },
         .variant => |idx| .{ .variant = remap(type_remap, idx) },
         .list => |idx| .{ .list = remap(type_remap, idx) },
+        .map => |idx| .{ .map = remap(type_remap, idx) },
         .tuple => |idx| .{ .tuple = remap(type_remap, idx) },
         .flags => |idx| .{ .flags = remap(type_remap, idx) },
         .enum_ => |idx| .{ .enum_ = remap(type_remap, idx) },

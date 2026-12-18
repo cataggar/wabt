@@ -457,10 +457,88 @@ fn walkBodyForBorrow(ar: Allocator, decls: []const ctypes.Decl) EncodeError!void
             },
             .future => |fut| if (fut.element) |e| try checkValTypeRootForBorrow(ar, scope, e),
             .stream => |s| if (s.element) |e| try checkValTypeRootForBorrow(ar, scope, e),
+            .map => |m| {
+                try checkMapKeyType(scope, m.key);
+                try checkValTypeRootForHandle(ar, scope, m.value);
+            },
             .component => |c| try walkBodyForBorrow(ar, c.decls),
             .instance => |i| try walkBodyForBorrow(ar, i.decls),
             else => {},
         }
+    }
+}
+
+/// Validate Component Model `<keytype>` restriction for `map<K, V>` (WASI 0.3.1):
+/// key must resolve to `bool|s8|u8|s16|u16|s32|u32|s64|u64|char|string`.
+fn checkMapKeyType(scope: TypeScope, vt: ctypes.ValType) EncodeError!void {
+    var cur = vt;
+    var depth: u32 = 0;
+    while (depth < 32) : (depth += 1) {
+        switch (cur) {
+            .bool, .s8, .u8, .s16, .u16, .s32, .u32, .s64, .u64, .char, .string => return,
+            .type_idx => |i| {
+                if (@as(usize, i) >= scope.len) return error.InvalidWit;
+                const td = scope[@as(usize, i)] orelse return error.InvalidWit;
+                switch (td.*) {
+                    .val => |inner| cur = inner,
+                    else => return error.InvalidWit,
+                }
+            },
+            else => return error.InvalidWit,
+        }
+    }
+    return error.InvalidWit;
+}
+
+/// Validate Component Model map value restriction (wasm-tools#2791):
+/// a map's value type cannot contain any handle (`own`, `borrow`, `resource`,
+/// `future`, `stream`, or `error-context`).
+fn checkValTypeRootForHandle(ar: Allocator, scope: TypeScope, vt: ctypes.ValType) EncodeError!void {
+    var visited: std.AutoHashMapUnmanaged(u32, void) = .empty;
+    try checkValTypeForHandle(ar, scope, vt, &visited);
+}
+
+fn checkValTypeForHandle(
+    ar: Allocator,
+    scope: TypeScope,
+    vt: ctypes.ValType,
+    visited: *std.AutoHashMapUnmanaged(u32, void),
+) EncodeError!void {
+    switch (vt) {
+        .own, .borrow, .error_context => return error.InvalidWit,
+        .type_idx, .record, .variant, .list, .map, .tuple, .flags, .enum_, .option, .result => |i| {
+            if (@as(usize, i) >= scope.len) return;
+            if ((try visited.getOrPut(ar, i)).found_existing) return;
+            const td = scope[@as(usize, i)] orelse return;
+            try checkTypeDefForHandle(ar, scope, td.*, visited);
+        },
+        else => {},
+    }
+}
+
+fn checkTypeDefForHandle(
+    ar: Allocator,
+    scope: TypeScope,
+    td: ctypes.TypeDef,
+    visited: *std.AutoHashMapUnmanaged(u32, void),
+) EncodeError!void {
+    switch (td) {
+        .resource, .future, .stream => return error.InvalidWit,
+        .val => |v| try checkValTypeForHandle(ar, scope, v, visited),
+        .record => |r| for (r.fields) |f| try checkValTypeForHandle(ar, scope, f.type, visited),
+        .variant => |v| for (v.cases) |c| if (c.type) |t| try checkValTypeForHandle(ar, scope, t, visited),
+        .list => |l| try checkValTypeForHandle(ar, scope, l.element, visited),
+        .map => |m| {
+            try checkValTypeForHandle(ar, scope, m.key, visited);
+            try checkValTypeForHandle(ar, scope, m.value, visited);
+        },
+        .tuple => |t| for (t.fields) |f| try checkValTypeForHandle(ar, scope, f, visited),
+        .option => |o| try checkValTypeForHandle(ar, scope, o.inner, visited),
+        .result => |r| {
+            if (r.ok) |ok| try checkValTypeForHandle(ar, scope, ok, visited);
+            if (r.err) |e| try checkValTypeForHandle(ar, scope, e, visited);
+        },
+        else => {},
     }
 }
 
@@ -480,7 +558,7 @@ fn checkValTypeForBorrow(
     switch (vt) {
         .borrow => return error.InvalidWit,
         // Every index-carrying valtype references a type slot in this scope.
-        .type_idx, .record, .variant, .list, .tuple, .flags, .enum_, .option, .result => |i| {
+        .type_idx, .record, .variant, .list, .map, .tuple, .flags, .enum_, .option, .result => |i| {
             if (@as(usize, i) >= scope.len) return;
             if ((try visited.getOrPut(ar, i)).found_existing) return;
             const td = scope[@as(usize, i)] orelse return;
@@ -502,6 +580,10 @@ fn checkTypeDefForBorrow(
         .record => |r| for (r.fields) |f| try checkValTypeForBorrow(ar, scope, f.type, visited),
         .variant => |v| for (v.cases) |c| if (c.type) |t| try checkValTypeForBorrow(ar, scope, t, visited),
         .list => |l| try checkValTypeForBorrow(ar, scope, l.element, visited),
+        .map => |m| {
+            try checkValTypeForBorrow(ar, scope, m.key, visited);
+            try checkValTypeForBorrow(ar, scope, m.value, visited);
+        },
         .tuple => |t| for (t.fields) |f| try checkValTypeForBorrow(ar, scope, f, visited),
         .option => |o| try checkValTypeForBorrow(ar, scope, o.inner, visited),
         .result => |r| {
@@ -707,6 +789,7 @@ fn typeAllDepsBound(t: ast.Type, bound: std.StringHashMapUnmanaged(void), self_n
     return switch (t) {
         .bool, .u8, .u16, .u32, .u64, .s8, .s16, .s32, .s64, .f32, .f64, .char, .string => true,
         .list => |inner| typeAllDepsBound(inner.*, bound, self_name),
+        .map => |m| typeAllDepsBound(m.key.*, bound, self_name) and typeAllDepsBound(m.value.*, bound, self_name),
         .option => |inner| typeAllDepsBound(inner.*, bound, self_name),
         .result => |r| blk: {
             if (r.ok) |t2| if (!typeAllDepsBound(t2.*, bound, self_name)) break :blk false;
@@ -1360,6 +1443,11 @@ const BodyBuilder = struct {
             .list => |inner| blk: {
                 const elem = try self.lowerType(inner.*);
                 break :blk try self.appendCompound(.{ .list = .{ .element = elem } });
+            },
+            .map => |m| blk: {
+                const k = try self.lowerType(m.key.*);
+                const v = try self.lowerType(m.value.*);
+                break :blk try self.appendCompound(.{ .map = .{ .key = k, .value = v } });
             },
             .option => |inner| blk: {
                 const inner_vt = try self.lowerType(inner.*);
@@ -3278,4 +3366,72 @@ test "metadata_encode: embed real wasi:http/filter@0.3.3 world (filter-handler +
         }
     }
     try testing.expect(saw_filter_handler);
+}
+
+test "metadata_encode: map<K, V> encodes valid maps and rejects invalid keys/handle values (WASI 0.3.1)" {
+    // Valid maps (primitive keys, nested maps, records as values, aliased primitive keys).
+    const valid_src =
+        \\package local:maps@0.1.0;
+        \\interface kv {
+        \\    type key-alias = string;
+        \\    record entry { count: u32, label: string }
+        \\    get-all: func(filter: map<key-alias, u32>) -> map<string, entry>;
+        \\}
+        \\world app {
+        \\    export kv;
+        \\}
+    ;
+    const ct = try encodeWorldFromSource(testing.allocator, valid_src, "app");
+    defer testing.allocator.free(ct);
+
+    const loader = @import("../loader.zig");
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const comp = try loader.load(ct, arena.allocator());
+    const wb = comp.types[0].component.decls[0].type.component;
+    var map_count: usize = 0;
+    for (wb.decls) |d| {
+        if (d == .type and d.type == .instance) {
+            for (d.type.instance.decls) |id| {
+                if (id == .type and id.type == .map) map_count += 1;
+            }
+        }
+    }
+    try testing.expectEqual(@as(usize, 2), map_count);
+
+    // Invalid key: f32
+    try testing.expectError(error.InvalidWit, encodeWorldFromSource(testing.allocator,
+        \\package local:bad@0.1.0;
+        \\interface i { f: func(x: map<f32, u32>); }
+        \\world w { export i; }
+    , "w"));
+
+    // Invalid key: record (non-primitive)
+    try testing.expectError(error.InvalidWit, encodeWorldFromSource(testing.allocator,
+        \\package local:bad@0.1.0;
+        \\interface i {
+        \\    record k { a: u32 }
+        \\    f: func(x: map<k, u32>);
+        \\}
+        \\world w { export i; }
+    , "w"));
+
+    // Invalid value: resource handle
+    try testing.expectError(error.InvalidWit, encodeWorldFromSource(testing.allocator,
+        \\package local:bad@0.1.0;
+        \\interface i {
+        \\    resource r;
+        \\    f: func(x: map<string, r>);
+        \\}
+        \\world w { export i; }
+    , "w"));
+
+    // Invalid value: future handle nested inside option
+    try testing.expectError(error.InvalidWit, encodeWorldFromSource(testing.allocator,
+        \\package local:bad@0.1.0;
+        \\interface i {
+        \\    f: func(x: map<string, option<future<u8>>>);
+        \\}
+        \\world w { export i; }
+    , "w"));
 }

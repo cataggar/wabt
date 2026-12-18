@@ -402,9 +402,9 @@ fn flattenInner(vt: ctypes.ValType, resolver: TypeResolver, depth: u32) FlatInfo
             .needs_realloc_alloc = true,
             .contains_string = true,
         },
-        .list => |idx| blk: {
-            // list always flattens to (ptr, len) regardless of
-            // element. Element walk only needed to propagate
+        .list, .map => |idx| blk: {
+            // list and map (despecialized to list<tuple<K, V>>) always
+            // flatten to (ptr, len). Walk referenced type only to propagate
             // contains_string.
             const elem_info = resolveAndFlatten(idx, resolver, depth, FlatInfo{ .flat = 1 });
             break :blk .{
@@ -474,6 +474,17 @@ fn flattenTypeDef(td: ctypes.TypeDef, resolver: TypeResolver, depth: u32) FlatIn
                 .needs_memory = true,
                 .needs_realloc_alloc = true,
                 .contains_string = elem_info.contains_string,
+            };
+        },
+        .map => |m| blk: {
+            // CanonicalABI.md: `map<K, V>` despecializes to `list<tuple<K, V>>`.
+            const k_info = flattenInner(m.key, resolver, depth);
+            const v_info = flattenInner(m.value, resolver, depth);
+            break :blk .{
+                .flat = 2,
+                .needs_memory = true,
+                .needs_realloc_alloc = true,
+                .contains_string = k_info.contains_string or v_info.contains_string,
             };
         },
         .tuple => |t| blk: {
@@ -788,7 +799,7 @@ fn flattenSlots(
             try out.append(arena, .i32);
             try out.append(arena, .i32);
         },
-        .list => {
+        .list, .map => {
             try out.append(arena, .i32);
             try out.append(arena, .i32);
         },
@@ -874,6 +885,11 @@ fn flattenTypeDefSlots(
             try out.append(arena, .i32);
             try out.append(arena, .i32);
             _ = l;
+        },
+        .map => |m| {
+            try out.append(arena, .i32);
+            try out.append(arena, .i32);
+            _ = m;
         },
         .resource => try out.append(arena, .i32),
         .future, .stream => try out.append(arena, .i32),

@@ -1430,6 +1430,10 @@ fn collectAsyncInValType(
                         if (r.err) |errv| try collectAsyncInValType(ar, slots, errv, out);
                     },
                     .list => |l| try collectAsyncInValType(ar, slots, l.element, out),
+                    .map => |m| {
+                        try collectAsyncInValType(ar, slots, m.key, out);
+                        try collectAsyncInValType(ar, slots, m.value, out);
+                    },
                     .tuple => |t| for (t.fields) |fty| try collectAsyncInValType(ar, slots, fty, out),
                     .record => |rec| for (rec.fields) |fld| try collectAsyncInValType(ar, slots, fld.type, out),
                     .variant => |vv| for (vv.cases) |c| {
@@ -8629,4 +8633,47 @@ test "buildComponent: thread.new-indirect without __indirect_function_table fail
     defer testing.allocator.free(core);
 
     try testing.expectError(error.MissingIndirectFunctionTable, buildComponent(testing.allocator, core));
+}
+
+test "buildComponent: WASI 0.3.1 map<string, u32> import and export lower/lift with memory+realloc+utf8" {
+    const wit =
+        \\package local:maps@0.1.0;
+        \\interface kv-in {
+        \\    roundtrip: func(input: map<string, u32>) -> map<string, u32>;
+        \\}
+        \\interface kv-out {
+        \\    roundtrip: func(input: map<string, u32>) -> map<string, u32>;
+        \\}
+        \\world app {
+        \\    import kv-in;
+        \\    export kv-out;
+        \\}
+    ;
+    // map<string, u32> flattens to (i32, i32) = (ptr, len); returning 2 flat
+    // values uses an indirect retptr for both import and export.
+    const wat =
+        \\(module
+        \\  (import "local:maps/kv-in@0.1.0" "roundtrip" (func $imp (param i32 i32 i32)))
+        \\  (memory (export "memory") 1)
+        \\  (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32) (i32.const 0))
+        \\  (func (export "local:maps/kv-out@0.1.0#roundtrip") (param i32 i32) (result i32)
+        \\    (call $imp (local.get 0) (local.get 1) (i32.const 64))
+        \\    (i32.const 64))
+        \\)
+    ;
+    const core = try buildCoreFromWat(testing.allocator, wat, wit, "app");
+    defer testing.allocator.free(core);
+
+    const comp_bytes = try buildComponent(testing.allocator, core);
+    defer testing.allocator.free(comp_bytes);
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const loaded = try loader.load(comp_bytes, arena.allocator());
+
+    var saw_map_type = false;
+    for (loaded.types) |td| {
+        if (td == .map) saw_map_type = true;
+    }
+    try testing.expect(saw_map_type);
 }

@@ -419,6 +419,11 @@ fn writeTypeDef(w: *Writer, td: ctypes.TypeDef) EncodeError!void {
             try w.appendByte(0x70);
             try writeValType(w, l.element);
         },
+        .map => |m| {
+            try w.appendByte(0x63);
+            try writeValType(w, m.key);
+            try writeValType(w, m.value);
+        },
         .tuple => |t| {
             try w.appendByte(0x6F);
             if (t.fields.len > std.math.maxInt(u32)) return error.ValueTooLarge;
@@ -924,11 +929,12 @@ fn writeValType(w: *Writer, vt: ctypes.ValType) EncodeError!void {
         // appear only as `TypeDef` entries. Reaching them here means the
         // AST is malformed; emit as a type index reference to the slot
         // (caller bug — but better than crashing).
-        .record, .variant, .list, .tuple, .flags, .enum_, .option, .result => {
+        .record, .variant, .list, .map, .tuple, .flags, .enum_, .option, .result => {
             const idx = switch (vt) {
                 .record => |i| i,
                 .variant => |i| i,
                 .list => |i| i,
+                .map => |i| i,
                 .tuple => |i| i,
                 .flags => |i| i,
                 .enum_ => |i| i,

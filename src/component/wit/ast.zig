@@ -45,6 +45,11 @@ pub const Type = union(enum) {
     char,
     string,
     list: *const Type,
+    /// `map<K, V>` — Component Model associative dictionary (WASI 0.3.1, 🗺️).
+    map: struct {
+        key: *const Type,
+        value: *const Type,
+    },
     option: *const Type,
     result: struct {
         ok: ?*const Type,

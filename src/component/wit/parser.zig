@@ -204,7 +204,7 @@ const Parser = struct {
             // Keyword names are allowed as annotation tags too
             // (`@async` etc. — none used in upstream 0.2.6 today,
             // but cheap to tolerate).
-            .kw_use, .kw_type, .kw_func, .kw_record, .kw_resource, .kw_flags, .kw_variant, .kw_enum, .kw_bool, .kw_string, .kw_option, .kw_result, .kw_future, .kw_stream, .kw_error_context, .kw_list, .kw_as, .kw_from, .kw_static, .kw_interface, .kw_tuple, .kw_import, .kw_export, .kw_world, .kw_package, .kw_constructor, .kw_async, .kw_include, .kw_with, .kw_own, .kw_borrow => {},
+            .kw_use, .kw_type, .kw_func, .kw_record, .kw_resource, .kw_flags, .kw_variant, .kw_enum, .kw_bool, .kw_string, .kw_option, .kw_result, .kw_future, .kw_stream, .kw_error_context, .kw_list, .kw_map, .kw_as, .kw_from, .kw_static, .kw_interface, .kw_tuple, .kw_import, .kw_export, .kw_world, .kw_package, .kw_constructor, .kw_async, .kw_include, .kw_with, .kw_own, .kw_borrow => {},
             else => return self.failTok(name_tok, "expected annotation name after `@`"),
         }
         const peek = try self.peekTok();
@@ -633,6 +633,18 @@ const Parser = struct {
                 const heap = try self.allocator.create(ast.Type);
                 heap.* = inner;
                 break :blk .{ .list = heap };
+            },
+            .kw_map => blk: {
+                _ = try self.expect(.lt);
+                const key = try self.parseType();
+                _ = try self.expect(.comma);
+                const value = try self.parseType();
+                _ = try self.expect(.gt);
+                const key_heap = try self.allocator.create(ast.Type);
+                key_heap.* = key;
+                const val_heap = try self.allocator.create(ast.Type);
+                val_heap.* = value;
+                break :blk .{ .map = .{ .key = key_heap, .value = val_heap } };
             },
             .kw_option => blk: {
                 _ = try self.expect(.lt);

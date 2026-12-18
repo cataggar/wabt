@@ -629,7 +629,7 @@ fn parseTypeDef(reader: *BinaryReader, allocator: std.mem.Allocator) LoadError!c
     // Peek the first byte and dispatch without consuming if not recognized.
     const tag = try reader.peekByte();
     return switch (tag) {
-        0x72, 0x71, 0x70, 0x6F, 0x6E, 0x6D, 0x6B, 0x6A, 0x66, 0x65, 0x3F, 0x40, 0x43, 0x41, 0x42 => parseCompoundTypeDef(reader, allocator),
+        0x72, 0x71, 0x70, 0x6F, 0x6E, 0x6D, 0x6B, 0x6A, 0x66, 0x65, 0x63, 0x3F, 0x40, 0x43, 0x41, 0x42 => parseCompoundTypeDef(reader, allocator),
         else => .{ .val = try readValType(reader) },
     };
 }
@@ -713,6 +713,21 @@ fn parseCompoundTypeDef(reader: *BinaryReader, allocator: std.mem.Allocator) Loa
             // Spec: `(stream char)` is rejected (temporary).
             if (elem) |e| if (e == .char) return error.InvalidEncoding;
             break :blk .{ .stream = .{ .element = elem } };
+        },
+        0x63 => blk: {
+            // map: `0x63` + key valtype + value valtype (WASI 0.3.1, 🗺️).
+            // Spec restricts direct primitive keys to `<keytype>` (no f32/f64/error-context).
+            const key = try readValType(reader);
+            switch (key) {
+                .f32, .f64, .error_context, .own, .borrow => return error.InvalidEncoding,
+                else => {},
+            }
+            const value = try readValType(reader);
+            switch (value) {
+                .own, .borrow, .error_context => return error.InvalidEncoding,
+                else => {},
+            }
+            break :blk .{ .map = .{ .key = key, .value = value } };
         },
         0x3F => blk: {
             // resource: `<rep:CoreValType> <dtor-opt>`. See
@@ -1832,5 +1847,51 @@ test "loader/writer round-trip: WASI 0.3.3 cooperative threading canons (0x26..0
     for ([_]u8{ 0x29, 0x2A, 0x2B, 0x2C, 0x2D }) |tag| {
         var r = BinaryReader{ .data = &.{ tag, 0x01 } };
         try std.testing.expectError(error.InvalidEncoding, parseCanon(&r, a));
+    }
+}
+
+test "loader/writer round-trip: Component Model map<K, V> (0x63, WASI 0.3.1)" {
+    const writer = @import("writer.zig");
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const types = [_]ctypes.TypeDef{
+        .{ .map = .{ .key = .string, .value = .u32 } },
+        .{ .map = .{ .key = .u64, .value = .{ .type_idx = 0 } } },
+    };
+    const comp = ctypes.Component{
+        .core_modules = &.{},
+        .core_instances = &.{},
+        .core_types = &.{},
+        .components = &.{},
+        .instances = &.{},
+        .aliases = &.{},
+        .types = &types,
+        .canons = &.{},
+        .imports = &.{},
+        .exports = &.{},
+    };
+    const bytes = try writer.encode(std.testing.allocator, &comp);
+    defer std.testing.allocator.free(bytes);
+
+    const loaded = try load(bytes, a);
+    try std.testing.expectEqual(@as(usize, 2), loaded.types.len);
+    try std.testing.expect(loaded.types[0] == .map);
+    try std.testing.expectEqual(ctypes.ValType.string, loaded.types[0].map.key);
+    try std.testing.expectEqual(ctypes.ValType.u32, loaded.types[0].map.value);
+    try std.testing.expect(loaded.types[1] == .map);
+    try std.testing.expectEqual(ctypes.ValType.u64, loaded.types[1].map.key);
+    try std.testing.expectEqual(@as(u32, 0), loaded.types[1].map.value.type_idx);
+
+    // Invalid direct primitive key (f32 = 0x76, f64 = 0x75, error-context = 0x64)
+    for ([_]u8{ 0x76, 0x75, 0x64 }) |bad_key| {
+        var r = BinaryReader{ .data = &.{ 0x63, bad_key, 0x79 } };
+        try std.testing.expectError(error.InvalidEncoding, parseTypeDef(&r, a));
+    }
+    // Invalid direct handle value (error-context = 0x64)
+    {
+        var r = BinaryReader{ .data = &.{ 0x63, 0x73, 0x64 } };
+        try std.testing.expectError(error.InvalidEncoding, parseTypeDef(&r, a));
     }
 }

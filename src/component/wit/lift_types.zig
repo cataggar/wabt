@@ -108,6 +108,10 @@ fn transcribeTypeDef(
         .stream => |s| .{ .stream = .{ .element = if (s.element) |e| try transcribeValType(arena, ctx, ext_slots, e) else null } },
         .option => |o| .{ .option = .{ .inner = try transcribeValType(arena, ctx, ext_slots, o.inner) } },
         .list => |l| .{ .list = .{ .element = try transcribeValType(arena, ctx, ext_slots, l.element) } },
+        .map => |m| .{ .map = .{
+            .key = try transcribeValType(arena, ctx, ext_slots, m.key),
+            .value = try transcribeValType(arena, ctx, ext_slots, m.value),
+        } },
         .result => |r| .{ .result = .{
             .ok = if (r.ok) |okv| try transcribeValType(arena, ctx, ext_slots, okv) else null,
             .err = if (r.err) |errv| try transcribeValType(arena, ctx, ext_slots, errv) else null,

@@ -829,7 +829,8 @@ fn skipTypeDef(r: *Reader) Error!void {
     const tag = try r.peekByte();
     if (tag == 0x72 or tag == 0x71 or tag == 0x70 or tag == 0x6F or
         tag == 0x6E or tag == 0x6D or tag == 0x6B or tag == 0x6A or
-        tag == 0x3F or tag == 0x40 or tag == 0x41 or tag == 0x42)
+        tag == 0x66 or tag == 0x65 or tag == 0x63 or
+        tag == 0x3F or tag == 0x40 or tag == 0x43 or tag == 0x41 or tag == 0x42)
     {
         try skipCompoundTypeDef(r);
     } else {
@@ -862,6 +863,16 @@ fn skipCompoundTypeDef(r: *Reader) Error!void {
             }
         },
         0x70 => try skipValType(r), // list
+        0x63 => {
+            // map<K, V>
+            try skipValType(r);
+            try skipValType(r);
+        },
+        0x65, 0x66 => {
+            // future / stream: optional element valtype
+            const has_elem = try r.readByte();
+            if (has_elem != 0) try skipValType(r);
+        },
         0x6F => {
             // tuple
             const n = try r.readU32();
@@ -888,7 +899,7 @@ fn skipCompoundTypeDef(r: *Reader) Error!void {
             const has_dtor = try r.readByte();
             if (has_dtor != 0) _ = try r.readU32();
         },
-        0x40 => {
+        0x40, 0x43 => {
             // func type
             const pn = try r.readU32();
             var i: u32 = 0;
