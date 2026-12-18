@@ -8,17 +8,20 @@
 //! regenerates the tree and documents the source repo + tag for every version.
 //!
 //! Sources (see the vendoring script's manifest):
-//!   * core  — github.com/WebAssembly/WASI tags `v0.2.6`, `v0.2.12`
+//!   * core P3 — github.com/WebAssembly/WASI tags `v0.3.3`, `v0.3.0`
+//!     (cli, clocks, filesystem, http, random, sockets).
+//!   * core P2 — github.com/WebAssembly/WASI tags `v0.2.6`, `v0.2.12`
 //!     (cli, clocks, filesystem, http, io, random, sockets).
 //!   * proposals (off by default, separate repos):
 //!     `wasi:config@0.2.0-rc.1`, `wasi:keyvalue@0.2.0-draft`,
 //!     `wasi:nn@0.2.0-rc-2024-10-28`, `wasi:tls@0.2.0-draft`.
 //!
 //! Resolution precedence for an UNVERSIONED `wasi:*` reference follows
-//! `version_sets` order (newest first), so an unversioned `wasi:io`
-//! resolves against the newest embedded version. Versioned references
-//! (`wasi:io@0.2.6`) select the exact matching version regardless of
-//! order via the resolver's version-aware `packageMatches`.
+//! `version_sets` order (newest first), so an unversioned `wasi:cli`
+//! resolves against the newest embedded version (`0.3.3`). Versioned
+//! references (`wasi:io@0.2.6`, `wasi:cli@0.3.0`) select the exact
+//! matching version regardless of order via the resolver's version-aware
+//! `packageMatches`.
 //!
 //! This module is the single source of truth for the embedded set: both
 //! the resolver (embedded-fallback docs) and the parser acceptance test
@@ -98,28 +101,37 @@ fn coreP2(comptime version: []const u8) []const Package {
     return &frozen;
 }
 
-/// Every embedded version set, in resolution-precedence order (newest
-/// first) so unversioned `wasi:*` references prefer the newest version.
-/// 0.3.0 (P3) is listed first; it has no `wasi:io` (streams/pollable
-/// roles moved into the canonical ABI), so an unversioned `wasi:io`
-/// falls through to 0.2.12.
-pub const version_sets = [_]VersionSet{
-    .{ .version = "0.3.0", .packages = &.{
-        pkg("0.3.0", "cli", &.{
+/// The six core `wasi:*` packages shared by the 0.3.x P3 tags (`wasi:io`
+/// moved into the canonical ABI).
+fn coreP3(comptime version: []const u8) []const Package {
+    const list = [_]Package{
+        pkg(version, "cli", &.{
             "command.wit", "environment.wit", "exit.wit",     "imports.wit",
             "run.wit",     "stdio.wit",       "terminal.wit",
         }),
-        pkg("0.3.0", "clocks", &.{
+        pkg(version, "clocks", &.{
             "monotonic-clock.wit", "system-clock.wit", "timezone.wit",
             "types.wit",           "world.wit",
         }),
-        pkg("0.3.0", "filesystem", &.{ "preopens.wit", "types.wit", "world.wit" }),
-        pkg("0.3.0", "http", &.{ "types.wit", "worlds.wit" }),
-        pkg("0.3.0", "random", &.{
+        pkg(version, "filesystem", &.{ "preopens.wit", "types.wit", "world.wit" }),
+        pkg(version, "http", &.{ "types.wit", "worlds.wit" }),
+        pkg(version, "random", &.{
             "insecure-seed.wit", "insecure.wit", "random.wit", "world.wit",
         }),
-        pkg("0.3.0", "sockets", &.{ "ip-name-lookup.wit", "types.wit", "world.wit" }),
-    } },
+        pkg(version, "sockets", &.{ "ip-name-lookup.wit", "types.wit", "world.wit" }),
+    };
+    const frozen = list;
+    return &frozen;
+}
+
+/// Every embedded version set, in resolution-precedence order (newest
+/// first) so unversioned `wasi:*` references prefer the newest version.
+/// 0.3.3 (latest P3) is listed first, followed by 0.3.0; neither has
+/// `wasi:io` (streams/pollable roles moved into the canonical ABI), so
+/// an unversioned `wasi:io` falls through to 0.2.12.
+pub const version_sets = [_]VersionSet{
+    .{ .version = "0.3.3", .packages = coreP3("0.3.3") },
+    .{ .version = "0.3.0", .packages = coreP3("0.3.0") },
     .{ .version = "0.2.12", .packages = coreP2("0.2.12") },
     .{ .version = "0.2.6", .packages = coreP2("0.2.6") },
     .{ .version = "0.2.0-rc.1", .packages = &.{

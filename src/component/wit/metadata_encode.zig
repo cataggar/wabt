@@ -759,11 +759,29 @@ fn expandWorldItems(
 
                 for (inner.items) |inner_item| {
                     const renamed = applyWithRenames(inner_item, inc.with);
-                    try out.append(ar, renamed);
+                    try out.append(ar, qualifyWorldItem(renamed, target.pkg));
                 }
             },
         }
     }
+}
+
+fn qualifyWorldItem(item: ast.WorldItem, pkg: ast.PackageId) ast.WorldItem {
+    return switch (item) {
+        .import => |we| .{ .import = qualifyExtern(we, pkg) },
+        .@"export" => |we| .{ .@"export" = qualifyExtern(we, pkg) },
+        else => item,
+    };
+}
+
+fn qualifyExtern(we: ast.WorldExtern, pkg: ast.PackageId) ast.WorldExtern {
+    return switch (we) {
+        .interface_ref => |ir| if (ir.ref.package == null)
+            .{ .interface_ref = .{ .docs = ir.docs, .ref = .{ .package = pkg, .name = ir.ref.name } } }
+        else
+            we,
+        else => we,
+    };
 }
 
 fn applyWithRenames(item: ast.WorldItem, mapping: []const ast.UseName) ast.WorldItem {
@@ -3225,4 +3243,39 @@ test "metadata_encode #195p3: include with { N as A } rename" {
         else => {},
     };
     try testing.expect(found_renamed);
+}
+
+test "metadata_encode: embed real wasi:http/filter@0.3.3 world (filter-handler + filter-action)" {
+    const parser = @import("parser.zig");
+    const resolver_mod = @import("resolver.zig");
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+
+    const main_doc = try parser.parse(ar,
+        \\package example:filter-app@0.1.0;
+        \\world my-filter {
+        \\  include wasi:http/filter@0.3.3;
+        \\}
+    , null);
+    const embedded = try resolver_mod.embeddedWasiDocs(ar);
+    const res = resolver_mod.Resolver.init(main_doc, embedded);
+
+    const bytes = try encodeWorldFromResolver(testing.allocator, res, "my-filter");
+    defer testing.allocator.free(bytes);
+
+    const loader = @import("../loader.zig");
+    const comp = try loader.load(bytes, ar);
+    try testing.expect(comp.types.len >= 1);
+
+    const metadata_decode = @import("metadata_decode.zig");
+    const decoded = try metadata_decode.decode(ar, bytes);
+    var saw_filter_handler = false;
+    for (decoded.externs) |ext| {
+        if (ext.is_export and std.mem.eql(u8, ext.qualified_name, "wasi:http/filter-handler@0.3.3")) {
+            saw_filter_handler = true;
+            try testing.expectEqual(@as(usize, 2), ext.funcs.len);
+        }
+    }
+    try testing.expect(saw_filter_handler);
 }

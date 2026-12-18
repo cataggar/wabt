@@ -95,6 +95,12 @@ pub const manifest = [_]VersionSet{
         .ref = "v0.3.0",
         .packages = &core_p3_proposals,
     },
+    .{
+        .version = "0.3.3",
+        .repo = "WebAssembly/WASI",
+        .ref = "v0.3.3",
+        .packages = &core_p3_proposals,
+    },
     // Off-by-default proposals, each in its own repo. The package's `.wit`
     // files live directly under `wit/`; the destination subdir is the bare
     // package name.
@@ -415,13 +421,14 @@ test "normalizeLf strips CR before LF only" {
 }
 
 test "manifest versions and package counts match canonical vendor table" {
-    try std.testing.expectEqual(@as(usize, 7), manifest.len);
+    try std.testing.expectEqual(@as(usize, 8), manifest.len);
     try std.testing.expectEqualStrings("0.2.6", manifest[0].version);
     try std.testing.expectEqual(@as(usize, 7), manifest[0].packages.len);
     try std.testing.expectEqualStrings("0.2.12", manifest[1].version);
     try std.testing.expectEqualStrings("0.3.0", manifest[2].version);
-    try std.testing.expectEqualStrings("0.2.0-rc.1", manifest[3].version);
-    try std.testing.expectEqualStrings("0.2.0-draft", manifest[4].version);
-    try std.testing.expectEqualStrings("0.2.0-rc-2024-10-28", manifest[5].version);
-    try std.testing.expectEqualStrings("0.2.0-draft", manifest[6].version);
+    try std.testing.expectEqualStrings("0.3.3", manifest[3].version);
+    try std.testing.expectEqualStrings("0.2.0-rc.1", manifest[4].version);
+    try std.testing.expectEqualStrings("0.2.0-draft", manifest[5].version);
+    try std.testing.expectEqualStrings("0.2.0-rc-2024-10-28", manifest[6].version);
+    try std.testing.expectEqualStrings("0.2.0-draft", manifest[7].version);
 }
