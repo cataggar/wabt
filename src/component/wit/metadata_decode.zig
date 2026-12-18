@@ -60,6 +60,8 @@ pub const FuncExtern = struct {
     /// `ValType.type_idx` payload would reference the world body's type
     /// space (`DecodedWorld.world_decls`).
     sig: ctypes.FuncType,
+    /// Optional extern name attributes (`external-id`, etc.; WASI 0.3.1, 🏷️).
+    attributes: []const ctypes.ExternNameAttribute = &.{},
 };
 
 /// Per-slot view of an interface body's type-index space.
@@ -132,8 +134,12 @@ pub fn ResourceIdentityMap(comptime Value: type) type {
 
 pub const WorldExtern = struct {
     is_export: bool,
-    /// Qualified name on the wire (e.g. `docs:adder/add@0.1.0`).
+    /// Qualified name on the wire (e.g. `docs:adder/add@0.1.0`), or plain
+    /// name for `named_interface` / `implements`-annotated externs.
     qualified_name: []const u8,
+    /// Optional extern name attributes (`implements`, `version-suffix`,
+    /// `external-id`; WASI 0.3.1, 🏷️).
+    attributes: []const ctypes.ExternNameAttribute = &.{},
     /// Interface-body type-index space, in slot-allocation order.
     /// `ValType.type_idx` / `.own` / `.borrow` payloads inside
     /// `funcs[].sig` reference indices into this slice.
@@ -498,16 +504,19 @@ pub fn decode(arena: Allocator, ct_payload: []const u8) DecodeError!DecodedWorld
         const next = world_body.decls[j];
         var is_export: bool = undefined;
         var extern_name: []const u8 = undefined;
+        var extern_attrs: []const ctypes.ExternNameAttribute = &.{};
         var desc: ctypes.ExternDesc = undefined;
         switch (next) {
             .@"export" => |e| {
                 is_export = true;
                 extern_name = e.name;
+                extern_attrs = e.attributes;
                 desc = e.desc;
             },
             .import => |im| {
                 is_export = false;
                 extern_name = im.name;
+                extern_attrs = im.attributes;
                 desc = im.desc;
             },
             else => return error.UnsupportedShape,
@@ -521,6 +530,7 @@ pub fn decode(arena: Allocator, ct_payload: []const u8) DecodeError!DecodedWorld
                 try externs.append(arena, .{
                     .is_export = is_export,
                     .qualified_name = extern_name,
+                    .attributes = extern_attrs,
                     .type_slots = body.type_slots,
                     .funcs = body.funcs,
                     .inst_decls = inst_type.decls,
@@ -537,6 +547,7 @@ pub fn decode(arena: Allocator, ct_payload: []const u8) DecodeError!DecodedWorld
                     .is_export = is_export,
                     .name = extern_name,
                     .sig = ftype_decl.type.func,
+                    .attributes = extern_attrs,
                 });
             },
             else => return error.UnsupportedShape,

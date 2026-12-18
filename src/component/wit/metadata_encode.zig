@@ -267,21 +267,44 @@ pub fn encodeWorldFromResolverWithDiag(
                 if (ext == .named_func) {
                     const nf = ext.named_func;
                     const func_type_idx = try lowerWorldFunc(ar, &world_decls, &world_type_idx, nf.func);
+                    const attrs = try buildExternAttributes(ar, null, nf.external_id);
                     if (is_export) {
                         try world_decls.append(ar, .{ .@"export" = .{
                             .name = nf.name,
                             .desc = .{ .func = func_type_idx },
+                            .attributes = attrs,
                         } });
                     } else {
                         try world_decls.append(ar, .{ .import = .{
                             .name = nf.name,
                             .desc = .{ .func = func_type_idx },
+                            .attributes = attrs,
                         } });
                     }
                     continue;
                 }
 
                 const iface_name = qualifiedName(ar, ext, pkg_id) catch return error.InvalidWit;
+                const impl_qname: ?[]const u8 = switch (ext) {
+                    .named_interface_ref => |nir| blk: {
+                        const lk = resolver.findInterfaceWithPkgCtx(nir.ref, pkg_id) orelse
+                            return failUnknownInterface(allocator, diag, nir.ref, world_name);
+                        break :blk try formatQualifiedName(
+                            ar,
+                            lk.pkg.namespace,
+                            lk.pkg.name,
+                            nir.ref.name,
+                            lk.pkg.version,
+                        );
+                    },
+                    else => null,
+                };
+                const ext_id_opt: ?[]const u8 = switch (ext) {
+                    .named_interface => |ni| ni.external_id,
+                    .named_interface_ref => |nir| nir.external_id,
+                    else => null,
+                };
+                const attrs = try buildExternAttributes(ar, impl_qname, ext_id_opt);
                 // Type aliases this interface defines that another
                 // interface pulls in via `use <this>.{T};` must be
                 // surfaced as exports of this interface's instance type
@@ -305,11 +328,13 @@ pub fn encodeWorldFromResolverWithDiag(
                     try world_decls.append(ar, .{ .@"export" = .{
                         .name = iface_name,
                         .desc = desc,
+                        .attributes = attrs,
                     } });
                 } else {
                     try world_decls.append(ar, .{ .import = .{
                         .name = iface_name,
                         .desc = desc,
+                        .attributes = attrs,
                     } });
                 }
                 const imported_inst_idx = inst_idx;
@@ -613,6 +638,7 @@ fn collectUseRequests(
 ) EncodeError!void {
     const ref = switch (we) {
         .interface_ref => |ir| ir.ref,
+        .named_interface_ref => |nir| nir.ref,
         else => return,
     };
     const lookup = resolver.findInterfaceWithPkg(ref) orelse {
@@ -857,10 +883,40 @@ fn qualifyWorldItem(item: ast.WorldItem, pkg: ast.PackageId) ast.WorldItem {
     };
 }
 
+fn buildExternAttributes(
+    ar: Allocator,
+    implements: ?[]const u8,
+    external_id: ?[]const u8,
+) EncodeError![]const ctypes.ExternNameAttribute {
+    const count: usize = @as(usize, if (implements != null) 1 else 0) +
+        @as(usize, if (external_id != null) 1 else 0);
+    if (count == 0) return &.{};
+    const attrs = try ar.alloc(ctypes.ExternNameAttribute, count);
+    var idx: usize = 0;
+    if (implements) |imp| {
+        attrs[idx] = .{ .implements = imp };
+        idx += 1;
+    }
+    if (external_id) |eid| {
+        attrs[idx] = .{ .external_id = eid };
+        idx += 1;
+    }
+    return attrs;
+}
+
 fn qualifyExtern(we: ast.WorldExtern, pkg: ast.PackageId) ast.WorldExtern {
     return switch (we) {
         .interface_ref => |ir| if (ir.ref.package == null)
             .{ .interface_ref = .{ .docs = ir.docs, .ref = .{ .package = pkg, .name = ir.ref.name } } }
+        else
+            we,
+        .named_interface_ref => |nir| if (nir.ref.package == null)
+            .{ .named_interface_ref = .{
+                .docs = nir.docs,
+                .name = nir.name,
+                .ref = .{ .package = pkg, .name = nir.ref.name },
+                .external_id = nir.external_id,
+            } }
         else
             we,
         else => we,
@@ -891,14 +947,16 @@ fn externShortName(we: ast.WorldExtern) ?[]const u8 {
     return switch (we) {
         .named_func => |nf| nf.name,
         .named_interface => |ni| ni.name,
+        .named_interface_ref => |nir| nir.name,
         .interface_ref => |ir| if (ir.ref.package == null) ir.ref.name else null,
     };
 }
 
 fn setExternShortName(we: ast.WorldExtern, new_name: []const u8) ast.WorldExtern {
     return switch (we) {
-        .named_func => |nf| .{ .named_func = .{ .docs = nf.docs, .name = new_name, .func = nf.func } },
-        .named_interface => |ni| .{ .named_interface = .{ .docs = ni.docs, .name = new_name, .items = ni.items } },
+        .named_func => |nf| .{ .named_func = .{ .docs = nf.docs, .name = new_name, .func = nf.func, .external_id = nf.external_id } },
+        .named_interface => |ni| .{ .named_interface = .{ .docs = ni.docs, .name = new_name, .items = ni.items, .external_id = ni.external_id } },
+        .named_interface_ref => |nir| .{ .named_interface_ref = .{ .docs = nir.docs, .name = new_name, .ref = nir.ref, .external_id = nir.external_id } },
         .interface_ref => |ir| .{ .interface_ref = .{ .docs = ir.docs, .ref = .{ .package = ir.ref.package, .name = new_name } } },
     };
 }
@@ -950,6 +1008,7 @@ fn addImplicitImports(
             };
             const ref = switch (we) {
                 .interface_ref => |ir| ir.ref,
+                .named_interface_ref => |nir| nir.ref,
                 else => {
                     try out.append(arena, item);
                     return;
@@ -1020,6 +1079,7 @@ fn qualifiedName(
         // qualifier). See the module doc comment + README for the
         // named_interface / named_func naming convention.
         .named_interface => |ni| try ar.dupe(u8, ni.name),
+        .named_interface_ref => |nir| try ar.dupe(u8, nir.name),
         .named_func => |nf| try ar.dupe(u8, nf.name),
     };
 }
@@ -1103,8 +1163,12 @@ fn buildInterfaceBody(
     world_name: []const u8,
 ) EncodeError![]const ctypes.Decl {
     switch (ext) {
-        .interface_ref => |ir| {
-            const ref = ir.ref;
+        .interface_ref, .named_interface_ref => {
+            const ref = switch (ext) {
+                .interface_ref => |ir| ir.ref,
+                .named_interface_ref => |nir| nir.ref,
+                else => unreachable,
+            };
             // Resolve the interface body across packages: same-package
             // refs (no `pkg/` qualifier) hit the main doc;
             // `<ns>:<pkg>/<iface>[@<ver>]` refs traverse the deps
@@ -1202,7 +1266,7 @@ fn buildInterfaceBodyFromItems(
 
     for (sorted_items) |it| {
         switch (it) {
-            .func => |f| try builder.emitFuncExport(f.name, f.func, null),
+            .func => |f| try builder.emitFuncExportWithExternalId(f.name, f.func, null, f.external_id),
             .type => |td| switch (td.kind) {
                 .alias => |inner| {
                     const vt = try builder.lowerType(inner);
@@ -1234,7 +1298,7 @@ fn buildInterfaceBodyFromItems(
                         lowered[i] = .{ .name = f.name, .type = try builder.lowerType(f.type) };
                     }
                     const body_vt = try builder.appendCompound(.{ .record = .{ .fields = lowered } });
-                    try builder.exportNamedType(td.name, body_vt.type_idx);
+                    try builder.exportNamedTypeWithExternalId(td.name, body_vt.type_idx, td.external_id);
                 },
                 .variant => |cases| {
                     const lowered = try ar.alloc(ctypes.Case, cases.len);
@@ -1246,31 +1310,23 @@ fn buildInterfaceBodyFromItems(
                         lowered[i] = .{ .name = c.name, .type = payload };
                     }
                     const body_vt = try builder.appendCompound(.{ .variant = .{ .cases = lowered } });
-                    try builder.exportNamedType(td.name, body_vt.type_idx);
+                    try builder.exportNamedTypeWithExternalId(td.name, body_vt.type_idx, td.external_id);
                 },
                 .@"enum" => |names| {
                     const body_vt = try builder.appendCompound(.{ .enum_ = .{ .names = names } });
-                    try builder.exportNamedType(td.name, body_vt.type_idx);
+                    try builder.exportNamedTypeWithExternalId(td.name, body_vt.type_idx, td.external_id);
                 },
                 .flags => |names| {
                     const body_vt = try builder.appendCompound(.{ .flags = .{ .names = names } });
-                    try builder.exportNamedType(td.name, body_vt.type_idx);
+                    try builder.exportNamedTypeWithExternalId(td.name, body_vt.type_idx, td.external_id);
                 },
                 .resource => |methods| {
-                    // Per the component-model spec, resources cannot
-                    // be *defined* with `(sub resource)` as a typedef
-                    // body decl inside a component-TYPE (only inside
-                    // a concrete component). Within a `(type
-                    // (instance ...))` decl inside a
-                    // `(type (component ...))`, the resource is
-                    // introduced via an `export` decl whose extern
-                    // desc carries the `(sub resource)` bound; that
-                    // export allocates a fresh slot in the
-                    // surrounding type space.
                     const resource_idx = builder.type_idx;
+                    const res_attrs = try buildExternAttributes(ar, null, td.external_id);
                     try builder.decls.append(ar, .{ .@"export" = .{
                         .name = td.name,
                         .desc = .{ .type = .sub_resource },
+                        .attributes = res_attrs,
                     } });
                     builder.type_idx += 1;
                     try builder.bindName(td.name, .{ .type_idx = resource_idx });
@@ -1554,6 +1610,16 @@ const BodyBuilder = struct {
         func: ast.Func,
         injection: ?FuncInjection,
     ) EncodeError!void {
+        return self.emitFuncExportWithExternalId(export_name, func, injection, null);
+    }
+
+    fn emitFuncExportWithExternalId(
+        self: *BodyBuilder,
+        export_name: []const u8,
+        func: ast.Func,
+        injection: ?FuncInjection,
+        external_id: ?[]const u8,
+    ) EncodeError!void {
         const inj: FuncInjection = injection orelse .{};
         const extra: usize = if (inj.self_param != null) 1 else 0;
         const params = try self.ar.alloc(ctypes.NamedValType, func.params.len + extra);
@@ -1577,9 +1643,11 @@ const BodyBuilder = struct {
         } } });
         self.type_idx += 1;
 
+        const attrs = try buildExternAttributes(self.ar, null, external_id);
         try self.decls.append(self.ar, .{ .@"export" = .{
             .name = export_name,
             .desc = .{ .func = func_type_idx },
+            .attributes = attrs,
         } });
     }
 
@@ -1604,9 +1672,20 @@ const BodyBuilder = struct {
     /// wasm-tools' "all referenced types must be named" validator
     /// finds the type id in the import/export name set.
     fn exportNamedType(self: *BodyBuilder, name: []const u8, body_slot: u32) EncodeError!void {
+        return self.exportNamedTypeWithExternalId(name, body_slot, null);
+    }
+
+    fn exportNamedTypeWithExternalId(
+        self: *BodyBuilder,
+        name: []const u8,
+        body_slot: u32,
+        external_id: ?[]const u8,
+    ) EncodeError!void {
+        const attrs = try buildExternAttributes(self.ar, null, external_id);
         try self.decls.append(self.ar, .{ .@"export" = .{
             .name = name,
             .desc = .{ .type = .{ .eq = body_slot } },
+            .attributes = attrs,
         } });
         const export_slot = self.type_idx;
         self.type_idx += 1;
@@ -3434,4 +3513,79 @@ test "metadata_encode: map<K, V> encodes valid maps and rejects invalid keys/han
         \\}
         \\world w { export i; }
     , "w"));
+}
+
+test "metadata_encode: WIT implements and @external-id annotations (WASI 0.3.1)" {
+    const src =
+        \\package local:kv@0.1.0;
+        \\interface store {
+        \\    @external-id("kv.get")
+        \\    get: func(key: u32) -> u32;
+        \\}
+        \\world base {
+        \\    import cache: store;
+        \\}
+        \\world app {
+        \\    @external-id("user-db-prod:region-a")
+        \\    import users: store;
+        \\    @external-id("catalog-db-prod:region-a")
+        \\    import catalog: local:kv/store@0.1.0;
+        \\    include base with { cache as my-cache };
+        \\    @external-id("app.export.out")
+        \\    export out: store;
+        \\    @external-id("https://example.invalid/ping")
+        \\    export ping: func() -> u32;
+        \\}
+    ;
+    const ct = try encodeWorldFromSource(testing.allocator, src, "app");
+    defer testing.allocator.free(ct);
+
+    const metadata_decode = @import("metadata_decode.zig");
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const ar = arena.allocator();
+    const decoded = try metadata_decode.decode(ar, ct);
+
+    var saw_users = false;
+    var saw_catalog = false;
+    var saw_my_cache = false;
+    var saw_out = false;
+    for (decoded.externs) |ext| {
+        if (!ext.is_export and std.mem.eql(u8, ext.qualified_name, "users")) {
+            saw_users = true;
+            try testing.expectEqual(@as(usize, 2), ext.attributes.len);
+            try testing.expectEqualStrings("local:kv/store@0.1.0", ext.attributes[0].implements);
+            try testing.expectEqualStrings("user-db-prod:region-a", ext.attributes[1].external_id);
+        } else if (!ext.is_export and std.mem.eql(u8, ext.qualified_name, "catalog")) {
+            saw_catalog = true;
+            try testing.expectEqual(@as(usize, 2), ext.attributes.len);
+            try testing.expectEqualStrings("local:kv/store@0.1.0", ext.attributes[0].implements);
+            try testing.expectEqualStrings("catalog-db-prod:region-a", ext.attributes[1].external_id);
+        } else if (!ext.is_export and std.mem.eql(u8, ext.qualified_name, "my-cache")) {
+            saw_my_cache = true;
+            try testing.expectEqual(@as(usize, 1), ext.attributes.len);
+            try testing.expectEqualStrings("local:kv/store@0.1.0", ext.attributes[0].implements);
+        } else if (ext.is_export and std.mem.eql(u8, ext.qualified_name, "out")) {
+            saw_out = true;
+            try testing.expectEqual(@as(usize, 2), ext.attributes.len);
+            try testing.expectEqualStrings("local:kv/store@0.1.0", ext.attributes[0].implements);
+            try testing.expectEqualStrings("app.export.out", ext.attributes[1].external_id);
+        }
+    }
+    try testing.expect(saw_users and saw_catalog and saw_my_cache and saw_out);
+    try testing.expectEqual(@as(usize, 1), decoded.func_externs.len);
+    try testing.expectEqualStrings("ping", decoded.func_externs[0].name);
+    try testing.expectEqual(@as(usize, 1), decoded.func_externs[0].attributes.len);
+    try testing.expectEqualStrings("https://example.invalid/ping", decoded.func_externs[0].attributes[0].external_id);
+
+    // `@external-id` on an un-named interface ref must be rejected (wasm-tools#2781).
+    const wit_parser = @import("parser.zig");
+    try testing.expectError(error.UnexpectedToken, wit_parser.parse(ar,
+        \\package local:bad@0.1.0;
+        \\interface i { f: func(); }
+        \\world w {
+        \\    @external-id("bad")
+        \\    import i;
+        \\}
+    , null));
 }

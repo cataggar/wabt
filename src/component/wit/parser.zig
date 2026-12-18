@@ -93,6 +93,8 @@ const Parser = struct {
     /// `///` / `/** … */` lines, attached to the next item that
     /// supports docs. Cleared when the item consumes it.
     pending_docs: []const u8,
+    /// Pending `@external-id("...")` annotation value for the next item (WASI 0.3.1, 🏷️).
+    pending_external_id: ?[]const u8 = null,
     diag: ?*ParseDiagnostic,
     /// One-token lookahead. We keep tokens read ahead of the current
     /// position here so multi-token productions (e.g. distinguishing
@@ -207,6 +209,20 @@ const Parser = struct {
             .kw_use, .kw_type, .kw_func, .kw_record, .kw_resource, .kw_flags, .kw_variant, .kw_enum, .kw_bool, .kw_string, .kw_option, .kw_result, .kw_future, .kw_stream, .kw_error_context, .kw_list, .kw_map, .kw_as, .kw_from, .kw_static, .kw_interface, .kw_tuple, .kw_import, .kw_export, .kw_world, .kw_package, .kw_constructor, .kw_async, .kw_include, .kw_with, .kw_own, .kw_borrow => {},
             else => return self.failTok(name_tok, "expected annotation name after `@`"),
         }
+        const ann_name = name_tok.span.slice(self.source);
+        if (std.mem.eql(u8, ann_name, "external-id")) {
+            if (self.pending_external_id != null) {
+                return self.failTok(name_tok, "duplicate `@external-id` annotation");
+            }
+            const lp = try self.nextTok();
+            if (lp.tag != .lparen) return self.failTok(lp, "expected `(` after `@external-id`");
+            const str_tok = try self.nextTok();
+            if (str_tok.tag != .string_literal) return self.failTok(str_tok, "expected string literal in `@external-id(...)`");
+            const rp = try self.nextTok();
+            if (rp.tag != .rparen) return self.failTok(rp, "expected `)` after `@external-id` string");
+            self.pending_external_id = try self.unescapeString(str_tok.span.slice(self.source));
+            return;
+        }
         const peek = try self.peekTok();
         if (peek.tag != .lparen) return;
         _ = try self.nextTok();
@@ -222,10 +238,61 @@ const Parser = struct {
         }
     }
 
+    fn unescapeString(self: *Parser, raw: []const u8) ParseError![]const u8 {
+        // `raw` includes opening and closing `"`.
+        const inner = raw[1 .. raw.len - 1];
+        var out = std.ArrayListUnmanaged(u8).empty;
+        var i: usize = 0;
+        while (i < inner.len) {
+            if (inner[i] != '\\') {
+                try out.append(self.allocator, inner[i]);
+                i += 1;
+                continue;
+            }
+            i += 1;
+            switch (inner[i]) {
+                '"' => { try out.append(self.allocator, '"'); i += 1; },
+                '\\' => { try out.append(self.allocator, '\\'); i += 1; },
+                '\'' => { try out.append(self.allocator, '\''); i += 1; },
+                'n' => { try out.append(self.allocator, '\n'); i += 1; },
+                'r' => { try out.append(self.allocator, '\r'); i += 1; },
+                't' => { try out.append(self.allocator, '\t'); i += 1; },
+                '0' => { try out.append(self.allocator, 0); i += 1; },
+                'u' => {
+                    // `\u{HEX}`
+                    i += 2; // skip `u{`
+                    const hex_start = i;
+                    while (i < inner.len and inner[i] != '}') : (i += 1) {}
+                    const cp = std.fmt.parseInt(u21, inner[hex_start..i], 16) catch return error.InvalidEscape;
+                    if (!std.unicode.utf8ValidCodepoint(cp)) return error.InvalidEscape;
+                    var utf8_buf: [4]u8 = undefined;
+                    const n = std.unicode.utf8Encode(cp, &utf8_buf) catch return error.InvalidEscape;
+                    try out.appendSlice(self.allocator, utf8_buf[0..n]);
+                    i += 1; // skip `}`
+                },
+                else => return error.InvalidEscape,
+            }
+        }
+        return out.toOwnedSlice(self.allocator);
+    }
+
     fn takeDocs(self: *Parser) []const u8 {
         const d = self.pending_docs;
         self.pending_docs = "";
         return d;
+    }
+
+    fn takeExternalId(self: *Parser) ?[]const u8 {
+        const id = self.pending_external_id;
+        self.pending_external_id = null;
+        return id;
+    }
+
+    fn rejectExternalId(self: *Parser, tok: lexer.Tok) ParseError!void {
+        if (self.pending_external_id != null) {
+            self.pending_external_id = null;
+            return self.failTok(tok, "`@external-id` is not allowed on this item");
+        }
     }
 
     fn expect(self: *Parser, want: lexer.Token) ParseError!lexer.Tok {
@@ -259,6 +326,7 @@ const Parser = struct {
 
         // Optional `package <ns>:<name>[@<semver>];`
         if (first.tag == .kw_package) {
+            try self.rejectExternalId(first);
             _ = self.takeDocs();
             _ = try self.nextNonDoc();
             package = try self.parsePackageId();
@@ -269,16 +337,22 @@ const Parser = struct {
         while (true) {
             const t = try self.nextNonDoc();
             switch (t.tag) {
-                .eof => break,
+                .eof => {
+                    try self.rejectExternalId(t);
+                    break;
+                },
                 .kw_interface => {
+                    try self.rejectExternalId(t);
                     const iface = try self.parseInterface();
                     try items.append(self.allocator, .{ .interface = iface });
                 },
                 .kw_world => {
+                    try self.rejectExternalId(t);
                     const w = try self.parseWorld();
                     try items.append(self.allocator, .{ .world = w });
                 },
                 .kw_use => {
+                    try self.rejectExternalId(t);
                     const u = try self.parseUse();
                     try items.append(self.allocator, .{ .use = u });
                 },
@@ -369,33 +443,41 @@ const Parser = struct {
 
     fn parseInterfaceItem(self: *Parser, head: lexer.Tok) ParseError!ast.InterfaceItem {
         const docs = self.takeDocs();
+        const ext_id = self.takeExternalId();
         switch (head.tag) {
             .kw_use => {
+                if (ext_id != null) return self.failTok(head, "`@external-id` is not allowed on `use`");
                 const u = try self.parseUse();
                 return .{ .use = u };
             },
             .kw_type => {
-                const td = try self.parseTypeAlias(docs);
+                var td = try self.parseTypeAlias(docs);
+                td.external_id = ext_id;
                 return .{ .type = td };
             },
             .kw_record => {
-                const td = try self.parseRecord(docs);
+                var td = try self.parseRecord(docs);
+                td.external_id = ext_id;
                 return .{ .type = td };
             },
             .kw_variant => {
-                const td = try self.parseVariant(docs);
+                var td = try self.parseVariant(docs);
+                td.external_id = ext_id;
                 return .{ .type = td };
             },
             .kw_enum => {
-                const td = try self.parseEnum(docs);
+                var td = try self.parseEnum(docs);
+                td.external_id = ext_id;
                 return .{ .type = td };
             },
             .kw_flags => {
-                const td = try self.parseFlags(docs);
+                var td = try self.parseFlags(docs);
+                td.external_id = ext_id;
                 return .{ .type = td };
             },
             .kw_resource => {
-                const td = try self.parseResource(docs);
+                var td = try self.parseResource(docs);
+                td.external_id = ext_id;
                 return .{ .type = td };
             },
             .kw_stream, .kw_future, .kw_error_context, .kw_async, .kw_constructor => {
@@ -409,7 +491,7 @@ const Parser = struct {
                 _ = try self.expect(.kw_func);
                 const f = try self.parseFuncSignature(is_async);
                 _ = try self.expect(.semicolon);
-                return .{ .func = .{ .docs = docs, .name = name, .func = f } };
+                return .{ .func = .{ .docs = docs, .name = name, .func = f, .external_id = ext_id } };
             },
             else => return self.failTok(head, "expected interface item"),
         }
@@ -798,43 +880,62 @@ const Parser = struct {
 
     fn parseWorldItem(self: *Parser, head: lexer.Tok) ParseError!ast.WorldItem {
         const docs = self.takeDocs();
+        const ext_id = self.takeExternalId();
         switch (head.tag) {
             .kw_import => {
-                const ext = try self.parseWorldExtern(docs);
+                const ext = try self.parseWorldExtern(docs, ext_id);
                 return .{ .import = ext };
             },
             .kw_export => {
-                const ext = try self.parseWorldExtern(docs);
+                const ext = try self.parseWorldExtern(docs, ext_id);
                 return .{ .@"export" = ext };
             },
             .kw_use => {
+                if (ext_id != null) return self.failTok(head, "`@external-id` is not allowed on `use`");
                 const u = try self.parseUse();
                 return .{ .use = u };
             },
             .kw_type => {
-                const td = try self.parseTypeAlias(docs);
+                var td = try self.parseTypeAlias(docs);
+                td.external_id = ext_id;
                 return .{ .type = td };
             },
-            .kw_record => return .{ .type = try self.parseRecord(docs) },
-            .kw_variant => return .{ .type = try self.parseVariant(docs) },
-            .kw_enum => return .{ .type = try self.parseEnum(docs) },
-            .kw_flags => return .{ .type = try self.parseFlags(docs) },
-            .kw_include => return .{ .include = try self.parseInclude(docs) },
+            .kw_record => {
+                var td = try self.parseRecord(docs);
+                td.external_id = ext_id;
+                return .{ .type = td };
+            },
+            .kw_variant => {
+                var td = try self.parseVariant(docs);
+                td.external_id = ext_id;
+                return .{ .type = td };
+            },
+            .kw_enum => {
+                var td = try self.parseEnum(docs);
+                td.external_id = ext_id;
+                return .{ .type = td };
+            },
+            .kw_flags => {
+                var td = try self.parseFlags(docs);
+                td.external_id = ext_id;
+                return .{ .type = td };
+            },
+            .kw_include => {
+                if (ext_id != null) return self.failTok(head, "`@external-id` is not allowed on `include`");
+                return .{ .include = try self.parseInclude(docs) };
+            },
             else => return self.failTok(head, "expected world item"),
         }
     }
 
-    fn parseWorldExtern(self: *Parser, docs: []const u8) ParseError!ast.WorldExtern {
+    fn parseWorldExtern(self: *Parser, docs: []const u8, ext_id: ?[]const u8) ParseError!ast.WorldExtern {
         // After `import` / `export`, the head identifier can be:
-        //   * `<id>: func(...) [-> T];`             — named func
-        //   * `<id>: interface { ... };`            — inline interface
-        //   * `<id>;`                                — in-package iface ref
-        //   * `<id>@<semver>;`                       — versioned in-package
-        //   * `<ns>:<name>/<iface>[@<semver>];`     — qualified iface ref
-        //
-        // The first three forms start with `<id>:` so we have to peek
-        // *past* the colon to disambiguate `<id>: func(...)` from
-        // `<ns>:<name>/<iface>`.
+        //   * `<id>: func(...) [-> T];`                     — named func
+        //   * `<id>: interface { ... };`                    — inline interface
+        //   * `<id>: <iface>[@<semver>];`                   — named in-package iface ref (implements)
+        //   * `<id>: <ns>:<name>/<iface>[@<semver>];`       — named qualified iface ref (implements)
+        //   * `<id>[@<semver>];`                            — in-package iface ref
+        //   * `<ns>:<name>/<iface>[@<semver>];`             — qualified iface ref
         const head = try self.nextNonDoc();
         const head_text = try self.identText(head);
         const peek = try self.peekTok();
@@ -847,13 +948,13 @@ const Parser = struct {
                     .kw_func => {
                         const f = try self.parseFuncSignature(false);
                         _ = try self.expect(.semicolon);
-                        return .{ .named_func = .{ .docs = docs, .name = head_text, .func = f } };
+                        return .{ .named_func = .{ .docs = docs, .name = head_text, .func = f, .external_id = ext_id } };
                     },
                     .kw_async => {
                         _ = try self.expect(.kw_func);
                         const f = try self.parseFuncSignature(true);
                         _ = try self.expect(.semicolon);
-                        return .{ .named_func = .{ .docs = docs, .name = head_text, .func = f } };
+                        return .{ .named_func = .{ .docs = docs, .name = head_text, .func = f, .external_id = ext_id } };
                     },
                     .kw_interface => {
                         _ = try self.expect(.lbrace);
@@ -865,37 +966,95 @@ const Parser = struct {
                             try items.append(self.allocator, it);
                         }
                         _ = try self.expect(.semicolon);
-                        return .{ .named_interface = .{ .docs = docs, .name = head_text, .items = try items.toOwnedSlice(self.allocator) } };
+                        return .{ .named_interface = .{ .docs = docs, .name = head_text, .items = try items.toOwnedSlice(self.allocator), .external_id = ext_id } };
                     },
                     .id, .explicit_id => {
-                        // `<ns>:<name>/<iface>[@<semver>]`. We've
-                        // already consumed `<ns>:`; `after_colon` is
-                        // `<name>`.
-                        const name_text = try self.identText(after_colon);
-                        _ = try self.expect(.slash);
-                        const iface_tok = try self.nextNonDoc();
-                        const iface_text = try self.identText(iface_tok);
-                        var version: ?[]const u8 = null;
-                        if (try self.eatIf(.at)) {
-                            version = try self.parseSemverText();
-                        }
-                        _ = try self.expect(.semicolon);
-                        return .{ .interface_ref = .{
-                            .docs = docs,
-                            .ref = .{
-                                .package = .{
-                                    .namespace = head_text,
-                                    .name = name_text,
-                                    .version = version,
-                                },
-                                .name = iface_text,
+                        const second_text = try self.identText(after_colon);
+                        const after_second = try self.peekTok();
+                        switch (after_second.tag) {
+                            .slash => {
+                                // `<ns>:<name>/<iface>[@<semver>];` — un-named qualified iface ref.
+                                // Per WIT.md, `@external-id` is only allowed on plain-named externs.
+                                if (ext_id != null) {
+                                    return self.failTok(head, "`@external-id` is only allowed on plain-named imports/exports");
+                                }
+                                _ = try self.nextTok(); // `/`
+                                const iface_tok = try self.nextNonDoc();
+                                const iface_text = try self.identText(iface_tok);
+                                var version: ?[]const u8 = null;
+                                if (try self.eatIf(.at)) {
+                                    version = try self.parseSemverText();
+                                }
+                                _ = try self.expect(.semicolon);
+                                return .{ .interface_ref = .{
+                                    .docs = docs,
+                                    .ref = .{
+                                        .package = .{
+                                            .namespace = head_text,
+                                            .name = second_text,
+                                            .version = version,
+                                        },
+                                        .name = iface_text,
+                                    },
+                                } };
                             },
-                        } };
+                            .colon => {
+                                // `<plain-name>: <ns>:<pkg>/<iface>[@<semver>];` (🏷️ implements)
+                                _ = try self.nextTok(); // `:`
+                                const pkg_tok = try self.nextNonDoc();
+                                const pkg_text = try self.identText(pkg_tok);
+                                _ = try self.expect(.slash);
+                                const iface_tok = try self.nextNonDoc();
+                                const iface_text = try self.identText(iface_tok);
+                                var version: ?[]const u8 = null;
+                                if (try self.eatIf(.at)) {
+                                    version = try self.parseSemverText();
+                                }
+                                _ = try self.expect(.semicolon);
+                                return .{ .named_interface_ref = .{
+                                    .docs = docs,
+                                    .name = head_text,
+                                    .ref = .{
+                                        .package = .{
+                                            .namespace = second_text,
+                                            .name = pkg_text,
+                                            .version = version,
+                                        },
+                                        .name = iface_text,
+                                    },
+                                    .external_id = ext_id,
+                                } };
+                            },
+                            .at => {
+                                // `<plain-name>: <iface>@<semver>;` (🏷️ implements, in-package)
+                                _ = try self.nextTok();
+                                _ = try self.parseSemverText();
+                                _ = try self.expect(.semicolon);
+                                return .{ .named_interface_ref = .{
+                                    .docs = docs,
+                                    .name = head_text,
+                                    .ref = .{ .name = second_text },
+                                    .external_id = ext_id,
+                                } };
+                            },
+                            .semicolon => {
+                                // `<plain-name>: <iface>;` (🏷️ implements, in-package)
+                                _ = try self.nextTok();
+                                return .{ .named_interface_ref = .{
+                                    .docs = docs,
+                                    .name = head_text,
+                                    .ref = .{ .name = second_text },
+                                    .external_id = ext_id,
+                                } };
+                            },
+                            else => return self.failTok(after_second, "expected `/`, `:`, `@`, or `;` in interface reference"),
+                        }
                     },
-                    else => return self.failTok(after_colon, "expected `func`, `interface`, or qualified-package name"),
+                    else => return self.failTok(after_colon, "expected `func`, `interface`, or interface reference"),
                 }
             },
             .at => {
+                if (ext_id != null) return self.failTok(head, "`@external-id` is only allowed on plain-named imports/exports");
                 _ = try self.nextTok();
                 _ = try self.parseSemverText();
                 _ = try self.expect(.semicolon);
@@ -905,6 +1064,7 @@ const Parser = struct {
                 } };
             },
             .semicolon => {
+                if (ext_id != null) return self.failTok(head, "`@external-id` is only allowed on plain-named imports/exports");
                 _ = try self.nextTok();
                 return .{ .interface_ref = .{
                     .docs = docs,

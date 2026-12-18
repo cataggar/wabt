@@ -105,6 +105,7 @@ pub const Token = enum {
     explicit_id,
 
     integer,
+    string_literal,
 };
 
 pub const Span = struct {
@@ -123,6 +124,7 @@ pub const Tok = struct {
 
 pub const LexError = error{
     UnterminatedBlockComment,
+    UnterminatedString,
     UnexpectedChar,
     EmptyExplicitId,
     InvalidEscape,
@@ -301,6 +303,7 @@ pub const Lexer = struct {
                 // Else fallthrough into id lexing below.
                 return self.lexId();
             },
+            '"' => return self.lexString(),
             '0'...'9' => return self.lexInteger(),
             '%' => return self.lexExplicitId(),
             'a'...'z', 'A'...'Z' => return self.lexIdOrKeyword(),
@@ -353,6 +356,43 @@ pub const Lexer = struct {
             self.advance();
         }
         return .{ .tag = .integer, .span = .{ .start = start, .end = self.pos } };
+    }
+
+    fn lexString(self: *Lexer) LexError!Tok {
+        const start = self.pos;
+        self.advance(); // opening '"'
+        while (self.peek()) |cc| {
+            if (cc == '"') {
+                self.advance();
+                return .{ .tag = .string_literal, .span = .{ .start = start, .end = self.pos } };
+            }
+            if (cc == '\n' or cc == '\r') return error.UnterminatedString;
+            if (cc == '\\') {
+                self.advance();
+                const esc = self.peek() orelse return error.UnterminatedString;
+                switch (esc) {
+                    '"', '\\', 'n', 'r', 't', '0', '\'' => self.advance(),
+                    'u' => {
+                        self.advance();
+                        if ((self.peek() orelse 0) != '{') return error.InvalidEscape;
+                        self.advance();
+                        var digits: u32 = 0;
+                        while (self.peek()) |hc| {
+                            if (hc == '}') break;
+                            if (!std.ascii.isHex(hc)) return error.InvalidEscape;
+                            digits += 1;
+                            self.advance();
+                        }
+                        if (digits == 0 or (self.peek() orelse 0) != '}') return error.InvalidEscape;
+                        self.advance();
+                    },
+                    else => return error.InvalidEscape,
+                }
+                continue;
+            }
+            self.advance();
+        }
+        return error.UnterminatedString;
     }
 
     fn lexErrorHere(self: *Lexer, err: LexError) LexError {

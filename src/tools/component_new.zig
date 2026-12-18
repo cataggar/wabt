@@ -1629,6 +1629,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
     const resource_registry = try ResourceRegistry.init(ar, decoded);
     const ImportShape = struct {
         qualified_name: []const u8,
+        attributes: []const ctypes.ExternNameAttribute = &.{},
         resources: []const []const u8,
         funcs: []const metadata_decode.FuncRef,
         ext_slots: []const metadata_decode.TypeSlot,
@@ -1646,6 +1647,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
         const owned = try rs.toOwnedSlice(ar);
         try import_shapes.append(ar, .{
             .qualified_name = ext.qualified_name,
+            .attributes = ext.attributes,
             .resources = owned,
             .funcs = ext.funcs,
             .ext_slots = ext.type_slots,
@@ -1837,6 +1839,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
         try imports.append(ar, .{
             .name = shape.qualified_name,
             .desc = .{ .instance = inst_type_idx },
+            .attributes = shape.attributes,
         });
         try order.append(ar, .{ .kind = .import, .start = @intCast(imports.items.len - 1), .count = 1 });
         try import_inst_idx_for.put(ar, shape.qualified_name, @intCast(i));
@@ -2616,6 +2619,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
     //    convention is the plain func name (documented in the README).
     const CapturedTopFunc = struct {
         name: []const u8,
+        attributes: []const ctypes.ExternNameAttribute = &.{},
         func_type_idx: u32,
         core_func_alias_idx: u32,
         is_async: bool,
@@ -2652,6 +2656,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
 
         try captured_top_funcs.append(ar, .{
             .name = fext.name,
+            .attributes = fext.attributes,
             .func_type_idx = func_type_idx,
             .core_func_alias_idx = cf_idx,
             .is_async = fext.sig.is_async,
@@ -2757,6 +2762,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
         try exports.append(ar, .{
             .name = es.ext.qualified_name,
             .desc = .{ .instance = 0 },
+            .attributes = es.ext.attributes,
             .sort_idx = .{ .sort = .instance, .idx = inst_idx },
         });
     }
@@ -2775,6 +2781,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
             // `idx = 0` placeholder → the writer emits the un-ascribed
             // export form, deriving the func type from `sort_idx`.
             .desc = .{ .func = 0 },
+            .attributes = cf.attributes,
             .sort_idx = .{ .sort = .func, .idx = cfi },
         });
     }
@@ -2889,6 +2896,7 @@ fn buildComponentShimFixup(
     var type_owners_all = std.StringHashMapUnmanaged(std.ArrayListUnmanaged([]const u8)).empty;
     const ImportShape = struct {
         qualified_name: []const u8,
+        attributes: []const ctypes.ExternNameAttribute = &.{},
         resources: []const []const u8,
         funcs: []const metadata_decode.FuncRef,
         ext_slots: []const metadata_decode.TypeSlot,
@@ -2906,6 +2914,7 @@ fn buildComponentShimFixup(
         const owned = try rs.toOwnedSlice(ar);
         try import_shapes.append(ar, .{
             .qualified_name = ext.qualified_name,
+            .attributes = ext.attributes,
             .resources = owned,
             .funcs = ext.funcs,
             .ext_slots = ext.type_slots,
@@ -3547,6 +3556,7 @@ fn buildComponentShimFixup(
         try imports.append(ar, .{
             .name = shape.qualified_name,
             .desc = .{ .instance = inst_type_idx },
+            .attributes = shape.attributes,
         });
         try order.append(ar, .{ .kind = .import, .start = @intCast(imports.items.len - 1), .count = 1 });
     }
@@ -4767,6 +4777,7 @@ fn buildComponentShimFixup(
         try exports.append(ar, .{
             .name = es.ext.qualified_name,
             .desc = .{ .instance = 0 },
+            .attributes = es.ext.attributes,
             .sort_idx = .{ .sort = .instance, .idx = inst_idx },
         });
     }
@@ -8676,4 +8687,52 @@ test "buildComponent: WASI 0.3.1 map<string, u32> import and export lower/lift w
         if (td == .map) saw_map_type = true;
     }
     try testing.expect(saw_map_type);
+}
+
+test "buildComponent: WASI 0.3.1 implements and @external-id attributes propagate to component" {
+    const wit =
+        \\package local:kv@0.1.0;
+        \\interface store {
+        \\    get: func(key: u32) -> u32;
+        \\}
+        \\world app {
+        \\    @external-id("user-db")
+        \\    import users: store;
+        \\    @external-id("catalog-db")
+        \\    import catalog: store;
+        \\    @external-id("out-store")
+        \\    export out: store;
+        \\}
+    ;
+    const wat =
+        \\(module
+        \\  (import "users" "get" (func $u (param i32) (result i32)))
+        \\  (import "catalog" "get" (func $c (param i32) (result i32)))
+        \\  (func (export "out#get") (param i32) (result i32)
+        \\    (i32.add (call $u (local.get 0)) (call $c (local.get 0))))
+        \\)
+    ;
+    const core = try buildCoreFromWat(testing.allocator, wat, wit, "app");
+    defer testing.allocator.free(core);
+
+    const comp_bytes = try buildComponent(testing.allocator, core);
+    defer testing.allocator.free(comp_bytes);
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const loaded = try loader.load(comp_bytes, arena.allocator());
+
+    try testing.expectEqual(@as(usize, 2), loaded.imports.len);
+    try testing.expectEqualStrings("users", loaded.imports[0].name);
+    try testing.expectEqual(@as(usize, 2), loaded.imports[0].attributes.len);
+    try testing.expectEqualStrings("local:kv/store@0.1.0", loaded.imports[0].attributes[0].implements);
+    try testing.expectEqualStrings("user-db", loaded.imports[0].attributes[1].external_id);
+    try testing.expectEqualStrings("catalog", loaded.imports[1].name);
+    try testing.expectEqualStrings("catalog-db", loaded.imports[1].attributes[1].external_id);
+
+    try testing.expectEqual(@as(usize, 1), loaded.exports.len);
+    try testing.expectEqualStrings("out", loaded.exports[0].name);
+    try testing.expectEqual(@as(usize, 2), loaded.exports[0].attributes.len);
+    try testing.expectEqualStrings("local:kv/store@0.1.0", loaded.exports[0].attributes[0].implements);
+    try testing.expectEqualStrings("out-store", loaded.exports[0].attributes[1].external_id);
 }

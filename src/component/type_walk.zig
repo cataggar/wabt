@@ -200,13 +200,31 @@ pub fn cloneDecl(
         .import => |im| .{ .import = .{
             .name = try arena.dupe(u8, im.name),
             .desc = try cloneExternDesc(arena, im.desc, type_remap, 0),
+            .attributes = try cloneExternNameAttributes(arena, im.attributes),
         } },
         .@"export" => |e| .{ .@"export" = .{
             .name = try arena.dupe(u8, e.name),
             .desc = try cloneExternDesc(arena, e.desc, type_remap, 0),
+            .attributes = try cloneExternNameAttributes(arena, e.attributes),
             .sort_idx = e.sort_idx,
         } },
     };
+}
+
+fn cloneExternNameAttributes(
+    arena: Allocator,
+    attrs: []const ctypes.ExternNameAttribute,
+) Error![]const ctypes.ExternNameAttribute {
+    if (attrs.len == 0) return &.{};
+    const out = try arena.alloc(ctypes.ExternNameAttribute, attrs.len);
+    for (attrs, out) |src, *dst| {
+        dst.* = switch (src) {
+            .implements => |v| .{ .implements = try arena.dupe(u8, v) },
+            .version_suffix => |v| .{ .version_suffix = try arena.dupe(u8, v) },
+            .external_id => |v| .{ .external_id = try arena.dupe(u8, v) },
+        };
+    }
+    return out;
 }
 
 pub fn cloneAlias(
