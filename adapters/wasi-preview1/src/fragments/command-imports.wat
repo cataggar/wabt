@@ -9,10 +9,9 @@
   ;; a synthetic `__main_module__` core instance to satisfy these
   ;; imports.
   ;;
-  ;; The reactor-shape fragment (`reactor-imports.wat` +
-  ;; `reactor-impl.wat`) declares no `__main_module__.*` imports
-  ;; and instead provides trap-stub local funcs by the same
-  ;; identifier so the shared body's references resolve.
+  ;; The reactor shape only imports `cabi_realloc`
+  ;; (`reactor-imports.wat`), and defines `$main_start` as a
+  ;; trap-stub local func (`reactor-impl.wat`).
   (import "__main_module__" "_start"
     (func $main_start (type $void)))
   (import "__main_module__" "cabi_realloc"

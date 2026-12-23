@@ -250,13 +250,11 @@ Differences from the command shape:
   routing through a `run` entry. The reactor adapter is a
   passive preview1 → preview2 bridge with no entry point of its
   own.
-* **No `__main_module__.*` imports**. The splicer's reactor
-  branch (`src/component/adapter/adapter.zig:1226`) explicitly
-  rejects any such import for reactor shape. The shared body
-  still references `$main_start` / `$main_cabi_realloc` — both
-  are supplied as **trap-stub local funcs** by
-  `src/fragments/reactor-impl.wat` so the body parses without
-  dangling references and links into a valid wasm binary.
+* **No `__main_module__._start` import**. There is no entry point to
+  call into. The shared body still references `$main_start`, which
+  `src/fragments/reactor-impl.wat` supplies as a **trap-stub local
+  func**. `__main_module__.cabi_realloc` is imported as in the
+  command shape, for the scratch page that most preview1 calls need.
 * **`world reactor` instead of `world command`** in the encoded
   WIT custom section — same preview2 import surface, no
   `wasi:cli/run` export decl. Lives in the same
@@ -280,23 +278,6 @@ the embed core wasm's exports via
 `--adapt wasi_snapshot_preview1=<file>` and
 `--no-builtin-adapter` continue to override this auto-selection
 exactly as before.
-
-### Functional caveat (deferred)
-
-Until a real reactor fixture motivates the design, the reactor
-adapter has **no source of preview2 scratch memory**: the shared
-`$ensure_ret_area` helper calls `$main_cabi_realloc`, which the
-reactor variant defines as a trap-stub. Every preview1 entry that
-materialises a result through the ret-area scratch page
-(essentially every `fd_*`, `path_*`, `clock_*`, `args_*`,
-`environ_*`) traps deterministically inside `$ensure_ret_area`.
-
-Composing a reactor embed that never calls a preview1 import from
-its lifted entry points still works (no preview1 call ⇒ no ret-
-area allocation ⇒ no trap). Real validation requires a
-`wasi:http/incoming-handler` fixture (or equivalent) — see
-[cataggar/wamr#453][issue]'s "Reactor-shape adapter — deferred"
-open question.
 
 ## Why hand-authored WAT instead of compiled Zig?
 

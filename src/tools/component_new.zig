@@ -6353,6 +6353,19 @@ test "builtin_adapter: command exports poll_oneoff with the canonical preview1 s
     try testing.expectEqual(wabt.types.ValType.i32, sig.results[0]);
 }
 
+test "builtin_adapter: reactor imports the embed's cabi_realloc, and no _start" {
+    var owned = try core_imports.extract(testing.allocator, builtin_adapter.wasi_preview1_reactor_wasm);
+    defer owned.deinit();
+    // Without an allocator, nearly every preview1 call traps.
+    var imports_realloc = false;
+    for (owned.interface.imports) |im| {
+        if (!std.mem.eql(u8, im.module_name, "__main_module__")) continue;
+        try testing.expectEqualStrings("cabi_realloc", im.field_name);
+        imports_realloc = true;
+    }
+    try testing.expect(imports_realloc);
+}
+
 test "builtin_adapter: reactor exports poll_oneoff with the canonical preview1 signature (#208)" {
     var owned = try core_imports.extract(testing.allocator, builtin_adapter.wasi_preview1_reactor_wasm);
     defer owned.deinit();
