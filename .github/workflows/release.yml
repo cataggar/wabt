@@ -185,13 +185,6 @@ jobs:
           body: |
             This is the first release of Zabt under its own name and version. Zabt is a set of WebAssembly tools packaged in a single binary. It is a fork of WABT, and was published as `wabt` until 3.0.0-dev.21. It is a beta: please [report problems](https://github.com/wazig-dev/zabt/issues).
 
-            ## Breaking changes
-
-            - The binary is `zabt` instead of `wabt`. There is no alias. Subjects, verbs and options are the same.
-            - The Zig package and its artifacts are `zabt` instead of `wabt`.
-            - The `schema` field in OCI JSON output is `zabt.oci.*` instead of `wabt.oci.*`.
-            - The version starts again at 1.0.0-beta.1, which is newer than every `wabt` release. See [upgrading from wabt](https://github.com/wazig-dev/zabt/blob/main/INSTALL.md#upgrading-from-wabt).
-
             ## Highlights
 
             These are the main changes since `wabt` 3.0.0-dev.21.
@@ -201,6 +194,13 @@ jobs:
             - **WASI 0.3.3.** Components can use cooperative threading, `wasi:http/filter`, `map<K, V>`, `implements`, and `@external-id`.
             - **Safer Preview 1 adapter.** File calls no longer corrupt other open files, large directories are read completely, and the reactor adapter has an allocator.
             - **Stricter validation.** Instructions, declarations, and constants are checked against the enabled features.
+
+            ## Breaking changes
+
+            - The binary is `zabt` instead of `wabt`. There is no alias. Subjects, verbs and options are the same.
+            - The Zig package and its artifacts are `zabt` instead of `wabt`.
+            - The `schema` field in OCI JSON output is `zabt.oci.*` instead of `wabt.oci.*`.
+            - The version starts again at 1.0.0-beta.1, which is newer than every `wabt` release. See [upgrading from wabt](https://github.com/wazig-dev/zabt/blob/main/INSTALL.md#upgrading-from-wabt).
 
             ## Install
 
