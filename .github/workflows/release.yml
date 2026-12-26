@@ -24,13 +24,14 @@ jobs:
           - os: ubuntu-26.04-arm
             target: aarch64-linux
             name: linux-arm64
-          - os: macos-15
-            target: aarch64-macos
-            name: macos-arm64
           - os: windows-latest
             target: x86_64-windows
             name: windows-x64
-          # Cross-compiled targets
+          # Cross-compiled targets. The macOS ones do not need a macOS runner,
+          # which GitHub often does not have (issue #499).
+          - os: ubuntu-26.04
+            target: aarch64-macos
+            name: macos-arm64
           - os: ubuntu-26.04
             target: x86_64-macos
             name: macos-x64
@@ -75,7 +76,6 @@ jobs:
         if: >-
           matrix.name == 'linux-x64'
           || matrix.name == 'linux-arm64'
-          || matrix.name == 'macos-arm64'
           || matrix.name == 'windows-x64'
         shell: bash
         run: |
@@ -244,6 +244,7 @@ jobs:
             zabt-*.sbom.spdx.json
             zabt-*.minisig
           generate_release_notes: true
-          # Review the notes and assets, then publish by hand.
+          # Review the notes and assets, then publish by hand. Run the
+          # macos-arm64 archive on a Mac first: this workflow never runs it.
           draft: true
           prerelease: ${{ contains(steps.version.outputs.version, 'dev') }}

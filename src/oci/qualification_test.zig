@@ -359,7 +359,7 @@ test "OCI qualification workflow, manifest, documentation, and package contracts
     defer allocator.free(ci);
     try std.testing.expect(std.mem.indexOf(u8, ci, "oci-interop") == null);
     try std.testing.expect(
-        std.mem.indexOf(u8, ci, "os: [ubuntu-26.04, macos-latest, windows-latest]") != null and
+        std.mem.indexOf(u8, ci, "os: [ubuntu-26.04, windows-latest]") != null and
             std.mem.indexOf(u8, ci, "optimize: [debug, safe]") != null,
     );
 }
