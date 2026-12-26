@@ -1,4 +1,4 @@
-//! `wabt text <verb>` — dispatch text-format (.wat) subcommands.
+//! `zabt text <verb>` — dispatch text-format (.wat) subcommands.
 //!
 //! The `text` subject covers WAT text format work: parsing text to
 //! binary, printing binary back to text, and round-tripping text
@@ -11,14 +11,14 @@ const print_cmd = @import("print.zig");
 const desugar_cmd = @import("desugar.zig");
 
 pub const usage =
-    \\Usage: wabt text <verb> [args...]
+    \\Usage: zabt text <verb> [args...]
     \\
     \\Text-format (.wat) subcommands:
     \\  parse    Translate WebAssembly text format to binary (was wat2wasm)
     \\  print    Print a wasm binary as WebAssembly text format (was wasm2wat)
     \\  desugar  Parse and re-emit WebAssembly text format
     \\
-    \\Run `wabt help text <verb>` for verb-specific help.
+    \\Run `zabt help text <verb>` for verb-specific help.
     \\
 ;
 
@@ -39,11 +39,11 @@ pub fn parseVerb(s: []const u8) ?Verb {
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     if (sub_args.len == 0) {
-        std.debug.print("error: missing text verb — try `wabt help text`\n", .{});
+        std.debug.print("error: missing text verb — try `zabt help text`\n", .{});
         std.process.exit(1);
     }
     const verb = parseVerb(sub_args[0]) orelse {
-        std.debug.print("error: unknown text verb '{s}' — try `wabt help text`\n", .{sub_args[0]});
+        std.debug.print("error: unknown text verb '{s}' — try `zabt help text`\n", .{sub_args[0]});
         std.process.exit(1);
     };
     const verb_args = sub_args[1..];

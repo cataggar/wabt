@@ -14,7 +14,7 @@
 //!     (the `wit-bindgen:<ver>` prefix changes between releases — we
 //!     match the trailing `":encoded world"` so future-version
 //!     adapters are accepted unchanged),
-//!   * loads the payload through wabt's existing component loader
+//!   * loads the payload through zabt's existing component loader
 //!     (which already handles resources, compound types, and outer
 //!     aliases — verified empirically against the v36.0.9 adapter),
 //!   * walks the decoded shape and returns a flat `AdapterWorld` the
@@ -129,7 +129,7 @@ pub fn extractEncodedWorld(adapter_core_bytes: []const u8) DecodeError!?[]const 
         //   * `component-type:wit-bindgen:<ver>:<pkg>:<world>:encoded world`
         //     — wit-bindgen-style adapters.
         //   * `component-type:<world>` — `wasm-tools component embed
-        //     --world <world>` and `wabt component embed --world
+        //     --world <world>` and `zabt component embed --world
         //     <world>`. The colon-suffix is the bare world name.
         //   * `component-type` (no suffix) — defensively accepted.
         // Anything that starts with `component-type:` is treated as
@@ -308,7 +308,7 @@ test "extractEncodedWorld: matches by suffix and prefix" {
 }
 
 // Issue #131: `wasm-tools component embed --world <w>` (and our own
-// `wabt component embed`) emit the encoded-world section as
+// `zabt component embed`) emit the encoded-world section as
 // `component-type:<world>` (no `:encoded world` suffix). Confirm we
 // recognize it and return the payload unchanged.
 test "extractEncodedWorld: matches wasm-tools embed `component-type:<world>` form" {

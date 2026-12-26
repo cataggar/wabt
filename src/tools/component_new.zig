@@ -1,14 +1,14 @@
-//! `wabt component new` — wrap a core wasm module (with embedded
+//! `zabt component new` — wrap a core wasm module (with embedded
 //! component-type metadata) into a top-level WebAssembly component.
 //!
 //! Drop-in subset of `wasm-tools component new` for the wamr build
 //! pipeline:
 //!
-//!   wabt component new [-o <out>] [--skip-validation]
+//!   zabt component new [-o <out>] [--skip-validation]
 //!                      [--adapt <name>=<adapter.wasm>] <input.wasm>
 //!
 //! The input core wasm must already have a `component-type:<world>`
-//! custom section produced by `wabt component embed` (or
+//! custom section produced by `zabt component embed` (or
 //! `wasm-tools component embed`).
 //!
 //! Two paths:
@@ -22,12 +22,12 @@
 //!    reactor-style cores like the wamr `zig-adder` fixture.
 //!
 //! 2. **Adapter splice** (`--adapt wasi_snapshot_preview1=<a.wasm>`):
-//!    delegate to `wabt.component.adapter.adapter.splice`, which
+//!    delegate to `zabt.component.adapter.adapter.splice`, which
 //!    composes the embed core with the given preview1→component
 //!    adapter into a four- or five-core-module component (shim,
 //!    embed, adapter, fixup, optional `__main_module__` fallback).
 //!
-//!    The wabt CLI also bakes in its own wasi-preview1 → preview2
+//!    The zabt CLI also bakes in its own wasi-preview1 → preview2
 //!    adapter. If the core module declares any
 //!    `wasi_snapshot_preview1.*` import and the user did NOT pass a
 //!    matching `--adapt wasi_snapshot_preview1=<file>`, the splice
@@ -53,15 +53,15 @@
 //!    Mirrors `wasm-tools component new --adapt …`.
 
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const builtin_adapter = @import("builtin_adapter");
 
-const ctypes = wabt.component.types;
-const writer = wabt.component.writer;
-const metadata_decode = wabt.component.wit.metadata_decode;
-const core_imports = wabt.component.adapter.core_imports;
-const lift_types = wabt.component.wit.lift_types;
-const resource_intrinsics = wabt.component.resource_intrinsics;
+const ctypes = zabt.component.types;
+const writer = zabt.component.writer;
+const metadata_decode = zabt.component.wit.metadata_decode;
+const core_imports = zabt.component.adapter.core_imports;
+const lift_types = zabt.component.wit.lift_types;
+const resource_intrinsics = zabt.component.resource_intrinsics;
 const ResourceIdentity = metadata_decode.ResourceIdentity;
 const ResourceRegistry = metadata_decode.ResourceRegistry;
 
@@ -70,7 +70,7 @@ fn ResourceMap(comptime Value: type) type {
 }
 
 pub const usage =
-    \\Usage: wabt component new [options] <core.wasm>
+    \\Usage: zabt component new [options] <core.wasm>
     \\
     \\Wrap a core wasm module into a top-level WebAssembly component.
     \\
@@ -78,9 +78,9 @@ pub const usage =
     \\either by:
     \\  * letting `component new` embed it on the fly from a WIT package
     \\    — `--wit <path>`, or a `wit/` directory in the cwd if present —
-    \\    collapsing `wabt component embed` + `wabt component new` into a
+    \\    collapsing `zabt component embed` + `zabt component new` into a
     \\    single call; or
-    \\  * pre-embedding with `wabt component embed` (or
+    \\  * pre-embedding with `zabt component embed` (or
     \\    `wasm-tools component embed`) and passing a core that already
     \\    has the section (no WIT path / no `wit/` directory).
     \\
@@ -174,11 +174,11 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
             };
             try adapts.append(alloc, .{ .name = spec[0..eq], .file = spec[eq + 1 ..] });
         } else if (std.mem.startsWith(u8, arg, "-")) {
-            std.debug.print("error: unknown option '{s}'. Use `wabt component new help`.\n", .{arg});
+            std.debug.print("error: unknown option '{s}'. Use `zabt component new help`.\n", .{arg});
             std.process.exit(1);
         } else {
             if (input_path != null) {
-                std.debug.print("error: unexpected positional argument '{s}'. Use `wabt component new help`.\n", .{arg});
+                std.debug.print("error: unexpected positional argument '{s}'. Use `zabt component new help`.\n", .{arg});
                 std.process.exit(1);
             }
             input_path = arg;
@@ -186,7 +186,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const in_path = input_path orelse {
-        std.debug.print("error: component new requires <core.wasm>. Use `wabt component new help`.\n", .{});
+        std.debug.print("error: component new requires <core.wasm>. Use `zabt component new help`.\n", .{});
         std.process.exit(1);
     };
 
@@ -211,7 +211,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
         init.io,
         in_path,
         alloc,
-        std.Io.Limit.limited(wabt.max_input_file_size),
+        std.Io.Limit.limited(zabt.max_input_file_size),
     ) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
@@ -219,7 +219,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     defer alloc.free(raw_core_bytes);
 
     // When a WIT path is resolved, embed the `component-type:<world>`
-    // section first (the same work `wabt component embed` does), so a
+    // section first (the same work `zabt component embed` does), so a
     // plain core compiled by zig/etc. can be turned into a component
     // in a single call.
     const embedded_owned: ?[]u8 = if (wit_path) |wp|
@@ -257,7 +257,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
 
     const out_bytes = blk: {
         if (adapts.items.len > 0 or auto_attach_builtin) {
-            const Adapter = wabt.component.adapter.adapter.Adapter;
+            const Adapter = zabt.component.adapter.adapter.Adapter;
             const total = adapts.items.len + @intFromBool(auto_attach_builtin);
             const adapter_list = alloc.alloc(Adapter, total) catch unreachable;
             defer {
@@ -268,7 +268,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
             if (auto_attach_builtin) {
                 // Pick command-shape vs reactor-shape based on whether
                 // the embed core exports `_start`. Matches
-                // wit-component's auto-detection (cataggar/wabt#167).
+                // wit-component's auto-detection (wazig-dev/zabt#167).
                 // Dupe so the existing free-loop in `defer` can
                 // uniformly release every adapter's bytes.
                 const builtin_bytes = pickBuiltinAdapter(alloc, core_bytes);
@@ -283,7 +283,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
                     init.io,
                     spec.file,
                     alloc,
-                    std.Io.Limit.limited(wabt.max_input_file_size),
+                    std.Io.Limit.limited(zabt.max_input_file_size),
                 ) catch |err| {
                     std.debug.print("error: cannot read adapter '{s}': {any}\n", .{ spec.file, err });
                     std.process.exit(1);
@@ -291,7 +291,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
                 adapter_list[slot] = .{ .name = spec.name, .bytes = adp_bytes };
                 slot += 1;
             }
-            break :blk wabt.component.adapter.adapter.spliceMany(alloc, core_bytes, adapter_list) catch |err| {
+            break :blk zabt.component.adapter.adapter.spliceMany(alloc, core_bytes, adapter_list) catch |err| {
                 std.debug.print("error: splicing adapters: {s}\n", .{@errorName(err)});
                 std.process.exit(1);
             };
@@ -309,7 +309,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
         // imports against exports) is on the wit-resolve todo.
         var arena = std.heap.ArenaAllocator.init(alloc);
         defer arena.deinit();
-        _ = wabt.component.loader.load(out_bytes, arena.allocator()) catch |err| {
+        _ = zabt.component.loader.load(out_bytes, arena.allocator()) catch |err| {
             std.debug.print("error: post-encoding validation failed: {s}\n", .{@errorName(err)});
             std.process.exit(1);
         };
@@ -330,7 +330,7 @@ fn writeStdout(io: std.Io, text: []const u8) void {
 }
 
 /// Embed a `component-type:<world>` custom section into `core_bytes`
-/// from the WIT at `wit_path` — the same work `wabt component embed`
+/// from the WIT at `wit_path` — the same work `zabt component embed`
 /// does, so `component new` can wrap a plain core in one call. The
 /// world is `world_arg` when given, else the WIT's sole world (an
 /// informative error is printed if zero or multiple worlds exist).
@@ -342,7 +342,7 @@ fn embedWorld(
     world_arg: ?[]const u8,
     core_bytes: []const u8,
 ) []u8 {
-    const wit = wabt.component.wit;
+    const wit = zabt.component.wit;
 
     var arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
@@ -434,12 +434,12 @@ fn coreImportsModule(
 const ExpectedImportSig = struct {
     module: []const u8,
     field: []const u8,
-    params: []const wabt.types.ValType,
-    results: []const wabt.types.ValType,
+    params: []const zabt.types.ValType,
+    results: []const zabt.types.ValType,
 };
 
 /// Validate that the guest core module's declared import signature for
-/// each wired func matches the canonical-ABI lowering wabt provides for
+/// each wired func matches the canonical-ABI lowering zabt provides for
 /// it. A mismatch means the produced component cannot link on a
 /// spec-compliant host (e.g. wasmtime rejects it at load with a core
 /// type mismatch), so fail early with an actionable diagnostic instead
@@ -476,7 +476,7 @@ fn findDeclaredImportSig(
     return null;
 }
 
-fn valTypesEql(a: []const wabt.types.ValType, b: []const wabt.types.ValType) bool {
+fn valTypesEql(a: []const zabt.types.ValType, b: []const zabt.types.ValType) bool {
     if (a.len != b.len) return false;
     for (a, b) |x, y| if (x != y) return false;
     return true;
@@ -501,7 +501,7 @@ fn isInlineScalarValType(vt: ctypes.ValType) bool {
 /// (rather than emitted verbatim, which would dangle a `type_idx` into
 /// the wrong type space — an invalid component).
 fn topLevelFuncSigIsSimple(sig: ctypes.FuncType) bool {
-    if (sig.params.len > wabt.component.adapter.abi.MAX_FLAT_PARAMS) return false;
+    if (sig.params.len > zabt.component.adapter.abi.MAX_FLAT_PARAMS) return false;
     for (sig.params) |p| if (!isInlineScalarValType(p.type)) return false;
     switch (sig.results) {
         .none => {},
@@ -511,7 +511,7 @@ fn topLevelFuncSigIsSimple(sig: ctypes.FuncType) bool {
     return true;
 }
 
-fn debugPrintCoreSig(params: []const wabt.types.ValType, results: []const wabt.types.ValType) void {
+fn debugPrintCoreSig(params: []const zabt.types.ValType, results: []const zabt.types.ValType) void {
     std.debug.print("(func", .{});
     for (params) |p| std.debug.print(" (param {s})", .{@tagName(p)});
     for (results) |r| std.debug.print(" (result {s})", .{@tagName(r)});
@@ -556,7 +556,7 @@ fn probeStartExport(alloc: std.mem.Allocator, core_bytes: []const u8) StartExpor
 /// component lifts the embed's own exports directly. A malformed
 /// core falls back to the command adapter so the downstream splice
 /// produces the same error message it did pre-#167. Tracked under
-/// cataggar/wabt#167.
+/// wazig-dev/zabt#167.
 fn pickBuiltinAdapter(alloc: std.mem.Allocator, core_bytes: []const u8) []const u8 {
     return switch (probeStartExport(alloc, core_bytes)) {
         .yes, .parse_error => builtin_adapter.wasi_preview1_command_wasm,
@@ -676,7 +676,7 @@ fn rewriteSigForInstanceBody(
     return .{ .params = params, .results = results };
 }
 
-// ── Resource built-in intrinsic imports (cataggar/wabt#248) ─────────
+// ── Resource built-in intrinsic imports (wazig-dev/zabt#248) ─────────
 //
 // A guest core module can import the canonical resource built-ins
 // directly, e.g.
@@ -825,7 +825,7 @@ fn resolveResourceIntrinsicsByShape(
     return out;
 }
 
-// ── Guest-implemented (exported) resources (cataggar/wabt#250) ──────
+// ── Guest-implemented (exported) resources (wazig-dev/zabt#250) ──────
 //
 // A guest core module can *define* a resource exported by one of its
 // interfaces. Then it:
@@ -1199,7 +1199,7 @@ fn buildExportInterfaceComponent(
 }
 
 /// Synthetic core-import module prefixes that name a component-model
-/// async built-in family (cataggar/wabt#263). These are wired to `canon`
+/// async built-in family (wazig-dev/zabt#263). These are wired to `canon`
 /// core funcs in a dedicated pre-pass, distinct from real interface
 /// imports (and from the `[export]<iface>` resource-intrinsic modules).
 const async_intrinsic_prefixes = [_][]const u8{
@@ -1226,7 +1226,7 @@ fn isAsyncIntrinsicModule(module: []const u8) bool {
 }
 
 /// Cooperative threading (🧵, WASI 0.3.3) intrinsic kind, shared across
-/// wabt's `[thread]` prefix convention and upstream wit-component's `$root`
+/// zabt's `[thread]` prefix convention and upstream wit-component's `$root`
 /// (`[thread-*]`) convention.
 const ThreadIntrinsic = enum {
     index,
@@ -1289,20 +1289,20 @@ fn findTypeExportAttributes(inst_decls: []const ctypes.Decl, name: []const u8) [
 
 fn sigEquals(
     sig: ?core_imports.FuncSig,
-    expected_params: []const wabt.types.ValType,
-    expected_results: []const wabt.types.ValType,
+    expected_params: []const zabt.types.ValType,
+    expected_results: []const zabt.types.ValType,
 ) bool {
     const s = sig orelse return false;
-    return std.mem.eql(wabt.types.ValType, s.params, expected_params) and
-        std.mem.eql(wabt.types.ValType, s.results, expected_results);
+    return std.mem.eql(zabt.types.ValType, s.params, expected_params) and
+        std.mem.eql(zabt.types.ValType, s.results, expected_results);
 }
 
 /// Parse additional no-memory upstream wit-component `$root` intrinsics and
 /// verify their declared core import signatures match the canonical ABI.
 fn parseRootNoMemCanon(field: []const u8, sig: ?core_imports.FuncSig) ?ctypes.Canon {
-    const none = [_]wabt.types.ValType{};
-    const one_i32 = [_]wabt.types.ValType{.i32};
-    const two_i32 = [_]wabt.types.ValType{ .i32, .i32 };
+    const none = [_]zabt.types.ValType{};
+    const one_i32 = [_]zabt.types.ValType{.i32};
+    const two_i32 = [_]zabt.types.ValType{ .i32, .i32 };
     if (std.mem.eql(u8, field, "[backpressure-inc]"))
         return if (sigEquals(sig, &none, &none)) .backpressure_inc else null;
     if (std.mem.eql(u8, field, "[backpressure-dec]"))
@@ -1326,7 +1326,7 @@ fn parseRootNoMemCanon(field: []const u8, sig: ?core_imports.FuncSig) ?ctypes.Ca
     return null;
 }
 
-fn toContextCoreValType(vt: wabt.types.ValType) ?ctypes.CoreValType {
+fn toContextCoreValType(vt: zabt.types.ValType) ?ctypes.CoreValType {
     return switch (vt) {
         .i32 => .i32,
         .i64 => .i64,
@@ -1395,7 +1395,7 @@ fn parseContextField(field: []const u8, sig: ?core_imports.FuncSig) ?ContextFiel
 }
 
 /// Look up the core module's exported `__indirect_function_table` definition.
-fn findIndirectFunctionTable(module: *const wabt.Module.Module) ?*const wabt.Module.Table {
+fn findIndirectFunctionTable(module: *const zabt.Module.Module) ?*const zabt.Module.Table {
     for (module.exports.items) |ex| {
         if (ex.kind != .table) continue;
         if (!std.mem.eql(u8, ex.name, "__indirect_function_table")) continue;
@@ -1469,10 +1469,10 @@ fn parseAsyncElement(spec: []const u8) ?ctypes.ValType {
 // `trailers` (= `fields`) RESOURCE handle — a nominal type that must share
 // identity with the `wasi:http/types` import. A bare structural spell-out in
 // the import module string is both ambiguous (`error-code` exists in several
-// interfaces) and unwieldy, so the guest⇄wabt contract for a complex element
+// interfaces) and unwieldy, so the guest⇄zabt contract for a complex element
 // is a **function reference**: `[future]<iface>@<ver>#<fn>#<async-idx>` (and
 // `[stream]…`), naming the function whose signature already contains the type.
-// wabt walks `<fn>`'s sig, takes the `<async-idx>`-th stream/future (in
+// zabt walks `<fn>`'s sig, takes the `<async-idx>`-th stream/future (in
 // appearance order — params then results, depth-first), and transcribes its
 // element resource-aware. This mirrors `[task-return]<iface>#<fn>`, and the
 // numbering matches wit-bindgen's `[<op>-N][static]<fn>` intrinsic indices.
@@ -1639,9 +1639,9 @@ fn taskReturnNeedsMemory(
         if (!std.mem.eql(u8, ext.qualified_name, iface)) continue;
         for (ext.funcs) |fn_ref| {
             if (!std.mem.eql(u8, fn_ref.name, fn_name)) continue;
-            const resolver = wabt.component.adapter.abi.TypeResolver{ .inst_decls = ext.inst_decls, .world_decls = world_decls };
+            const resolver = zabt.component.adapter.abi.TypeResolver{ .inst_decls = ext.inst_decls, .world_decls = world_decls };
             const synth = ctypes.FuncType{ .params = &.{}, .results = fn_ref.sig.results, .is_async = fn_ref.sig.is_async };
-            return wabt.component.adapter.abi.classifyFuncLift(.{ .func = synth, .resolver = resolver }).memory;
+            return zabt.component.adapter.abi.classifyFuncLift(.{ .func = synth, .resolver = resolver }).memory;
         }
     }
     return false;
@@ -1755,16 +1755,16 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
     // that the shim/fixup pattern exists to break.
     var any_func_needs_opts = false;
     for (import_shapes.items) |shape| {
-        const resolver = wabt.component.adapter.abi.TypeResolver{
+        const resolver = zabt.component.adapter.abi.TypeResolver{
             .inst_decls = shape.inst_decls,
             .world_decls = decoded.world_decls,
         };
         for (shape.funcs) |fn_ref| {
-            const ftr = wabt.component.adapter.abi.FuncTypeRef{
+            const ftr = zabt.component.adapter.abi.FuncTypeRef{
                 .func = fn_ref.sig,
                 .resolver = resolver,
             };
-            const cls = wabt.component.adapter.abi.classifyFunc(ftr);
+            const cls = zabt.component.adapter.abi.classifyFunc(ftr);
             if (cls.opts.memory or cls.opts.realloc or cls.opts.string_encoding) {
                 any_func_needs_opts = true;
                 break;
@@ -1780,17 +1780,17 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
     if (!any_func_needs_opts) {
         outer: for (decoded.externs) |ext| {
             if (!ext.is_export) continue;
-            const resolver = wabt.component.adapter.abi.TypeResolver{
+            const resolver = zabt.component.adapter.abi.TypeResolver{
                 .inst_decls = ext.inst_decls,
                 .world_decls = decoded.world_decls,
             };
             for (ext.funcs) |fn_ref| {
-                const ftr = wabt.component.adapter.abi.FuncTypeRef{
+                const ftr = zabt.component.adapter.abi.FuncTypeRef{
                     .func = fn_ref.sig,
                     .resolver = resolver,
                 };
-                if (wabt.component.adapter.abi.liftNeedsOpts(
-                    wabt.component.adapter.abi.classifyFuncLift(ftr),
+                if (zabt.component.adapter.abi.liftNeedsOpts(
+                    zabt.component.adapter.abi.classifyFuncLift(ftr),
                 )) {
                     any_func_needs_opts = true;
                     break :outer;
@@ -1940,7 +1940,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
     // mis-flattens (e.g. a `u64` param declared as `i32`) is caught
     // early with an actionable diff instead of a host load failure.
     {
-        const abi = wabt.component.adapter.abi;
+        const abi = zabt.component.adapter.abi;
         var expected = std.ArrayListUnmanaged(ExpectedImportSig).empty;
         for (import_shapes.items, 0..) |shape, i| {
             const resolver = abi.TypeResolver{
@@ -2139,7 +2139,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
         });
     }
 
-    // ── P3 async-intrinsic bundles (cataggar/wabt#263).
+    // ── P3 async-intrinsic bundles (wazig-dev/zabt#263).
     //    Synthetic intrinsic import modules the guest core uses for the
     //    component-model async built-ins, each wired to `canon` core funcs
     //    in a bundle fed to the main instance under the module name —
@@ -2210,8 +2210,8 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
                 var dup_sig: ?core_imports.FuncSig = null;
                 if (im.sig) |s| {
                     dup_sig = .{
-                        .params = try ar.dupe(wabt.types.ValType, s.params),
-                        .results = try ar.dupe(wabt.types.ValType, s.results),
+                        .params = try ar.dupe(zabt.types.ValType, s.params),
+                        .results = try ar.dupe(zabt.types.ValType, s.results),
                     };
                 }
                 try groups.items[gi.?].fields.append(ar, .{
@@ -2908,7 +2908,7 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
 /// Shim/fixup path of `buildComponent`: emitted when at least one
 /// imported func needs `(memory)` + `(realloc)` canon-lower opts to
 /// lower its string / list / multi-result params or results
-/// (cataggar/wabt#203), a guest-defined resource has a destructor
+/// (wazig-dev/zabt#203), a guest-defined resource has a destructor
 /// (#250), or the guest imports a memory-opt P3 async intrinsic
 /// (`stream.read`/`.write`, `error-context.new`/`.debug-message` — #263).
 /// All three share the same forward-reference cycle (the canon needs
@@ -2947,19 +2947,19 @@ pub fn buildComponent(alloc: std.mem.Allocator, core_bytes: []const u8) ![]u8 {
 /// component emits a matching top-level
 /// `alias instance_export sort=type, instance_idx=<wrapping inst
 /// for I>, name=N`, then the body's outer-alias is rewritten to
-/// point at that new top-level slot (cataggar/wabt#206). The "K
+/// point at that new top-level slot (wazig-dev/zabt#206). The "K
 /// resolves to a direct typedef" case is currently passed through
-/// unchanged — the wabt encoder doesn't produce it.
+/// unchanged — the zabt encoder doesn't produce it.
 fn buildComponentShimFixup(
     alloc: std.mem.Allocator,
     ar: std.mem.Allocator,
     decoded: metadata_decode.DecodedWorld,
     stripped_core: []const u8,
 ) ![]u8 {
-    const abi = wabt.component.adapter.abi;
-    const shim_mod = wabt.component.adapter.shim;
-    const fixup_mod = wabt.component.adapter.fixup;
-    const wtypes = wabt.types;
+    const abi = zabt.component.adapter.abi;
+    const shim_mod = zabt.component.adapter.shim;
+    const fixup_mod = zabt.component.adapter.fixup;
+    const wtypes = zabt.types;
 
     const core_exports = try probeCoreExports(stripped_core);
 
@@ -3549,7 +3549,7 @@ fn buildComponentShimFixup(
     //    those refs by walking the body, emitting top-level
     //    `alias instance_export sort=type` decls at the wrapping
     //    component level, and rewriting each `alias outer` to
-    //    point at the new top-level slot (cataggar/wabt#206).
+    //    point at the new top-level slot (wazig-dev/zabt#206).
     //
     // To make the rebase work irrespective of shape iteration order
     // (a body in shape `i` may reference a type owned by shape `j`
@@ -4557,7 +4557,7 @@ fn buildComponentShimFixup(
         const lowers_start: u32 = @intCast(canons.items.len);
         for (wired_by_shape, 0..) |wired, si| {
             for (wired, 0..) |w, fi| {
-                const opts = try wabt.component.adapter.adapter.buildCanonLowerOpts(
+                const opts = try zabt.component.adapter.adapter.buildCanonLowerOpts(
                     ar,
                     w.opts,
                     memory_core_idx,
@@ -4830,7 +4830,7 @@ fn buildComponentShimFixup(
 
     const lifts_start: u32 = @intCast(canons.items.len);
     for (captured_funcs.items) |cf| {
-        var opts = try wabt.component.adapter.adapter.buildCanonLiftOpts(
+        var opts = try zabt.component.adapter.adapter.buildCanonLiftOpts(
             ar,
             cf.lift_opts,
             memory_core_idx,
@@ -5124,8 +5124,8 @@ fn writeU32Leb(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), v: u3
 // ── tests ──────────────────────────────────────────────────────────────────
 
 const testing = std.testing;
-const metadata_encode = wabt.component.wit.metadata_encode;
-const loader = wabt.component.loader;
+const metadata_encode = zabt.component.wit.metadata_encode;
+const loader = zabt.component.loader;
 
 test "packageOf: splits the package from a qualified interface name (#302)" {
     try testing.expectEqualStrings("wasi:cli", packageOf("wasi:cli/stdout@0.3.0"));
@@ -5378,7 +5378,7 @@ test "buildComponent #198: wraps cross-iface-use resources with import + alias +
 }
 
 test "buildComponent #202: emits canon.lower + with-args for imported interface methods" {
-    // Reproducer from cataggar/wabt#202: an imported resource method
+    // Reproducer from wazig-dev/zabt#202: an imported resource method
     // (here `[constructor]fields` returning `own<fields>`) must be
     // wired through the wrapping component into the core wasm's
     // matching import. Before #202, `core_instances[0].instantiate.args`
@@ -6030,7 +6030,7 @@ test "buildComponent #206: cross-iface use in imported method body triggers oute
 }
 
 test "buildComponent #195p5: canonical wasi-http proxy world e2e" {
-    // Phase 5 acceptance for #195: pointing wabt at the canonical
+    // Phase 5 acceptance for #195: pointing zabt at the canonical
     // wasi-http@0.2.6 WIT layout + a Zig stub exporting
     // `wasi:http/incoming-handler@0.2.6#handle` round-trips through
     // metadata_encode (with include expansion + implicit imports +
@@ -6042,8 +6042,8 @@ test "buildComponent #195p5: canonical wasi-http proxy world e2e" {
     // (added in #200 / Phase 1). We assemble a temp WIT tree at test
     // time and drive the embed + new pipeline against a synthesised
     // core wasm exporting the proxy world's lifted func.
-    const wit_resolver = wabt.component.wit.resolver;
-    const wit_encode = wabt.component.wit.metadata_encode;
+    const wit_resolver = zabt.component.wit.resolver;
+    const wit_encode = zabt.component.wit.metadata_encode;
 
     var tmp = std.testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
@@ -6144,7 +6144,7 @@ test "buildComponent #195p5: canonical wasi-http proxy world e2e" {
 
     // The wrapping component must parse cleanly. Validators
     // (wasm-tools) accept this binary in interactive runs; this
-    // in-process check uses the wabt loader as a smoke-test
+    // in-process check uses the zabt loader as a smoke-test
     // proxy to keep the test self-contained.
     const loaded = try loader.load(comp_bytes, alloc);
     try testing.expect(loaded.imports.len >= 1);
@@ -6277,7 +6277,7 @@ test "builtin_adapter: embedded reactor adapter wasm is a valid wasm preamble" {
 }
 
 test "builtin_adapter: command artifact's encoded world declares wasi:cli/run export" {
-    const adapter_decode = wabt.component.adapter.decode;
+    const adapter_decode = zabt.component.adapter.decode;
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const world = try adapter_decode.parseFromAdapterCore(
@@ -6292,7 +6292,7 @@ test "builtin_adapter: command artifact's encoded world declares wasi:cli/run ex
 }
 
 test "builtin_adapter: reactor artifact's encoded world declares no exports (no wasi:cli/run)" {
-    const adapter_decode = wabt.component.adapter.decode;
+    const adapter_decode = zabt.component.adapter.decode;
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const world = try adapter_decode.parseFromAdapterCore(
@@ -6302,12 +6302,12 @@ test "builtin_adapter: reactor artifact's encoded world declares no exports (no 
     // Reactor shape: the wrapping component lifts the embed's own
     // exports directly (e.g. `wasi:http/incoming-handler.handle`),
     // so the adapter declares no `wasi:cli/run` (or any other)
-    // export. Tracked under cataggar/wabt#167.
+    // export. Tracked under wazig-dev/zabt#167.
     try testing.expectEqual(@as(usize, 0), world.exports.len);
 }
 
 test "builtin_adapter: reactor world imports the same preview2 surface as command (minus the run export)" {
-    const adapter_decode = wabt.component.adapter.decode;
+    const adapter_decode = zabt.component.adapter.decode;
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
 
@@ -6333,7 +6333,7 @@ test "builtin_adapter: reactor world imports the same preview2 surface as comman
 // ── #208: `poll_oneoff` export presence + GC-pass survival ─────────────────
 // wasi-libc + Zig stdlib pull `poll_oneoff` in via standard startup
 // imports; the adapter must export it (even as an ENOSYS stub) so
-// `gc.run`'s required-export seeding succeeds and `wabt component
+// `gc.run`'s required-export seeding succeeds and `zabt component
 // new` doesn't bail out with `error.MissingRequiredExport`.
 
 test "builtin_adapter: command exports poll_oneoff with the canonical preview1 signature (#208)" {
@@ -6348,9 +6348,9 @@ test "builtin_adapter: command exports poll_oneoff with the canonical preview1 s
     // poll_oneoff(in_ptr, out_ptr, nsubscriptions, nevents_ptr) -> errno
     // Core-wasm shape: (i32, i32, i32, i32) -> i32.
     try testing.expectEqual(@as(usize, 4), sig.params.len);
-    for (sig.params) |p| try testing.expectEqual(wabt.types.ValType.i32, p);
+    for (sig.params) |p| try testing.expectEqual(zabt.types.ValType.i32, p);
     try testing.expectEqual(@as(usize, 1), sig.results.len);
-    try testing.expectEqual(wabt.types.ValType.i32, sig.results[0]);
+    try testing.expectEqual(zabt.types.ValType.i32, sig.results[0]);
 }
 
 test "builtin_adapter: reactor imports the embed's cabi_realloc, and no _start" {
@@ -6376,9 +6376,9 @@ test "builtin_adapter: reactor exports poll_oneoff with the canonical preview1 s
     try testing.expect(e.kind == .func);
     const sig = e.sig.?;
     try testing.expectEqual(@as(usize, 4), sig.params.len);
-    for (sig.params) |p| try testing.expectEqual(wabt.types.ValType.i32, p);
+    for (sig.params) |p| try testing.expectEqual(zabt.types.ValType.i32, p);
     try testing.expectEqual(@as(usize, 1), sig.results.len);
-    try testing.expectEqual(wabt.types.ValType.i32, sig.results[0]);
+    try testing.expectEqual(zabt.types.ValType.i32, sig.results[0]);
 }
 
 test "builtin_adapter: gc.run satisfies a poll_oneoff requirement (regression for #208)" {
@@ -6390,7 +6390,7 @@ test "builtin_adapter: gc.run satisfies a poll_oneoff requirement (regression fo
     // `error.MissingRequiredExport` immediately. With the ENOSYS
     // stub in place gc.run must succeed AND the survival-set
     // bytes must re-load cleanly.
-    const gc = wabt.component.adapter.gc;
+    const gc = zabt.component.adapter.gc;
     const required = [_][]const u8{"poll_oneoff"};
 
     const out_cmd = try gc.run(
@@ -6493,7 +6493,7 @@ test "pickBuiltinAdapter: malformed core falls back to command-shape adapter" {
 }
 
 test "buildComponent #222: resource methods survive in wrapping component's imported instance body" {
-    // Reproducer for #222 — `wabt component new` was dropping
+    // Reproducer for #222 — `zabt component new` was dropping
     // `[method]X.Y` exports from imported interface bodies. The
     // user-visible case: `wasi:io/poll@0.2.6`'s `pollable` resource
     // came through with no methods at all (just the type-def and
@@ -6619,7 +6619,7 @@ fn buildCoreWithFuncImport(
     alloc: std.mem.Allocator,
     module: []const u8,
     field: []const u8,
-    params: []const wabt.types.ValType,
+    params: []const zabt.types.ValType,
 ) ![]u8 {
     var out = std.ArrayListUnmanaged(u8).empty;
     errdefer out.deinit(alloc);
@@ -6665,15 +6665,15 @@ fn buildCoreWithFuncImport(
 test "validateGuestImportSigs: all-i32 error-code import is rejected (#244)" {
     // The guest declaring `[static]response-outparam.set` with an
     // all-`i32` `error-code` flattening is non-canonical and only
-    // links on lenient hosts; wabt must reject it early rather than
+    // links on lenient hosts; zabt must reject it early rather than
     // emit a component that fails to load on wasmtime.
-    const I = wabt.types.ValType.i32;
-    const L = wabt.types.ValType.i64;
+    const I = zabt.types.ValType.i32;
+    const L = zabt.types.ValType.i64;
     const module = "wasi:http/types@0.2.6";
     const field = "[static]response-outparam.set";
 
-    // The canonical core sig wabt lowers to (i64 at index 4).
-    const canonical = [_]wabt.types.ValType{ I, I, I, I, L, I, I, I, I };
+    // The canonical core sig zabt lowers to (i64 at index 4).
+    const canonical = [_]zabt.types.ValType{ I, I, I, I, L, I, I, I, I };
     const expected = [_]ExpectedImportSig{.{
         .module = module,
         .field = field,
@@ -6683,7 +6683,7 @@ test "validateGuestImportSigs: all-i32 error-code import is rejected (#244)" {
 
     // Guest declares all-i32: must be rejected.
     {
-        const wrong = [_]wabt.types.ValType{ I, I, I, I, I, I, I, I, I };
+        const wrong = [_]zabt.types.ValType{ I, I, I, I, I, I, I, I, I };
         const core = try buildCoreWithFuncImport(testing.allocator, module, field, &wrong);
         defer testing.allocator.free(core);
         try testing.expectError(
@@ -6697,9 +6697,9 @@ test "validateGuestImportSigs: all-i32 error-code import is rejected (#244)" {
         defer testing.allocator.free(core);
         try validateGuestImportSigs(testing.allocator, core, &expected);
     }
-    // Import wabt doesn't wire (absent from `expected`) is ignored.
+    // Import zabt doesn't wire (absent from `expected`) is ignored.
     {
-        const wrong = [_]wabt.types.ValType{ I, I, I, I, I, I, I, I, I };
+        const wrong = [_]zabt.types.ValType{ I, I, I, I, I, I, I, I, I };
         const core = try buildCoreWithFuncImport(testing.allocator, module, field, &wrong);
         defer testing.allocator.free(core);
         try validateGuestImportSigs(testing.allocator, core, &.{});
@@ -6717,9 +6717,9 @@ fn buildCoreFromWat(
     wit_src: []const u8,
     world: []const u8,
 ) ![]u8 {
-    var module = try wabt.text.Parser.parseModule(alloc, wat_src);
+    var module = try zabt.text.Parser.parseModule(alloc, wat_src);
     defer module.deinit();
-    const core_only = try wabt.binary.writer.writeModule(alloc, &module);
+    const core_only = try zabt.binary.writer.writeModule(alloc, &module);
     defer alloc.free(core_only);
 
     const ct_payload = try metadata_encode.encodeWorldFromSource(alloc, wit_src, world);
@@ -7154,7 +7154,7 @@ fn anyStreamType(loaded: anytype) bool {
 test "buildComponent #263: [stream]stream<u8> wires stream.new/drop canons + a stream type" {
     // A guest exporting an async `run` that creates a `stream<u8>` and
     // drops both ends imports the no-memory `[stream]stream<u8>`
-    // intrinsics. wabt must hoist a `(stream u8)` type, emit `canon
+    // intrinsics. zabt must hoist a `(stream u8)` type, emit `canon
     // stream.{new,drop-readable,drop-writable}` over it, and feed the
     // bundle under the `[stream]stream<u8>` module. Runs on wasmtime 46.
     const wit =
@@ -7281,7 +7281,7 @@ fn countFutureWrite(loaded: anytype) usize {
 test "buildComponent #264: [future]future<u8> wires future.new/drop canons + a future type" {
     // Mirror of the `[stream]` no-memory case (#263): a guest creating a
     // `future<u8>` and dropping both ends imports the no-memory
-    // `[future]future<u8>` intrinsics. wabt must hoist a `(future u8)`
+    // `[future]future<u8>` intrinsics. zabt must hoist a `(future u8)`
     // type, emit `canon future.{new,drop-readable,drop-writable}` over it,
     // and feed the bundle under the `[future]future<u8>` module.
     const wit =

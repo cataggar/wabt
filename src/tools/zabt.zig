@@ -1,23 +1,23 @@
-//! wabt — WebAssembly Binary Toolkit (single-binary CLI).
+//! zabt — WebAssembly tools in a single binary (CLI entry point).
 //!
 //! Commands are organized under conceptual-subject roots:
 //!
-//!   wabt text <verb>        Text format (.wat) work
-//!   wabt module <verb>      Core wasm (.wasm) work
-//!   wabt component <verb>   Component-model (.wasm) work
-//!   wabt interface <verb>   WIT IDL (.wit) work
-//!   wabt compose <verb>     WAC composition (.wac) work
-//!   wabt spec <verb>        Spec testing (.wast) work
-//!   wabt oci <verb>         OCI WebAssembly artifact operations
-//!   wabt version            Print version
-//!   wabt help [topic]       Print help
+//!   zabt text <verb>        Text format (.wat) work
+//!   zabt module <verb>      Core wasm (.wasm) work
+//!   zabt component <verb>   Component-model (.wasm) work
+//!   zabt interface <verb>   WIT IDL (.wit) work
+//!   zabt compose <verb>     WAC composition (.wac) work
+//!   zabt spec <verb>        Spec testing (.wast) work
+//!   zabt oci <verb>         OCI WebAssembly artifact operations
+//!   zabt version            Print version
+//!   zabt help [topic]       Print help
 //!
 //! There is exactly one canonical spelling per command. Subject roots
 //! are not aliased (`c`, `wit`, `wat`, `wasm`, `wast`, `wac` are all
 //! rejected). See #137 for the reorganization rationale.
 
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 const text_cmd = @import("text.zig");
 const module_cmd = @import("module.zig");
@@ -61,12 +61,12 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
 
     if (args.len < 2) {
-        std.debug.print("error: missing subcommand — try `wabt help`\n", .{});
+        std.debug.print("error: missing subcommand — try `zabt help`\n", .{});
         std.process.exit(1);
     }
 
     const subcmd = parseSubcommand(args[1]) orelse {
-        std.debug.print("error: unknown subcommand '{s}' — try `wabt help`\n", .{args[1]});
+        std.debug.print("error: unknown subcommand '{s}' — try `zabt help`\n", .{args[1]});
         std.process.exit(1);
     };
 
@@ -74,7 +74,7 @@ pub fn main(init: std.process.Init) !void {
 
     switch (subcmd) {
         .version => {
-            try writeStdout(init.io, "wabt " ++ wabt.version ++ "\n");
+            try writeStdout(init.io, "zabt " ++ zabt.version ++ "\n");
             return;
         },
         .help => try runHelp(init, sub_args),
@@ -89,9 +89,9 @@ pub fn main(init: std.process.Init) !void {
 }
 
 const top_usage =
-    \\wabt - WebAssembly Binary Toolkit
+    \\zabt - WebAssembly tools in a single binary
     \\
-    \\Usage: wabt <subject> <verb> [args...]
+    \\Usage: zabt <subject> <verb> [args...]
     \\
     \\Subjects:
     \\  text       Text format (.wat) work — parse, print, desugar
@@ -101,28 +101,28 @@ const top_usage =
     \\  oci        OCI WebAssembly artifacts — push, pull, copy, inspect, resolve, list-tags
     \\
     \\Global:
-    \\  version    Print the wabt version and exit
-    \\  help       Print this help; `wabt help <subject>` for details
+    \\  version    Print the zabt version and exit
+    \\  help       Print this help; `zabt help <subject>` for details
     \\
-    \\Run `wabt help <subject>` for the verbs in that subject.
+    \\Run `zabt help <subject>` for the verbs in that subject.
     \\
 ;
 
 const version_usage =
-    \\Usage: wabt version
+    \\Usage: zabt version
     \\
-    \\Print the wabt version and exit.
+    \\Print the zabt version and exit.
     \\
 ;
 
 const help_usage =
-    \\Usage: wabt help [topic]
+    \\Usage: zabt help [topic]
     \\
     \\Print top-level help, or help for a specific subject.
     \\Examples:
-    \\  wabt help              top-level overview
-    \\  wabt help text         verbs in the `text` subject
-    \\  wabt text help parse   help for `wabt text parse`
+    \\  zabt help              top-level overview
+    \\  zabt help text         verbs in the `text` subject
+    \\  zabt text help parse   help for `zabt text parse`
     \\
 ;
 
@@ -132,7 +132,7 @@ fn runHelp(init: std.process.Init, args: []const []const u8) !void {
         return;
     }
     const sub = parseSubcommand(args[0]) orelse {
-        std.debug.print("error: unknown topic '{s}' — try `wabt help`\n", .{args[0]});
+        std.debug.print("error: unknown topic '{s}' — try `zabt help`\n", .{args[0]});
         std.process.exit(1);
     };
 
@@ -179,9 +179,9 @@ test "parseSubcommand recognizes subject roots" {
 
 test "top-level help has the stable OCI subject spelling" {
     const expected =
-        \\wabt - WebAssembly Binary Toolkit
+        \\zabt - WebAssembly tools in a single binary
         \\
-        \\Usage: wabt <subject> <verb> [args...]
+        \\Usage: zabt <subject> <verb> [args...]
         \\
         \\Subjects:
         \\  text       Text format (.wat) work — parse, print, desugar
@@ -191,10 +191,10 @@ test "top-level help has the stable OCI subject spelling" {
         \\  oci        OCI WebAssembly artifacts — push, pull, copy, inspect, resolve, list-tags
         \\
         \\Global:
-        \\  version    Print the wabt version and exit
-        \\  help       Print this help; `wabt help <subject>` for details
+        \\  version    Print the zabt version and exit
+        \\  help       Print this help; `zabt help <subject>` for details
         \\
-        \\Run `wabt help <subject>` for the verbs in that subject.
+        \\Run `zabt help <subject>` for the verbs in that subject.
         \\
     ;
     try std.testing.expectEqualStrings(expected, top_usage);

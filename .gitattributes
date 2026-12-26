@@ -1,6 +1,5 @@
 * text=auto
 *.md text
-*.py text
 *.txt text
 *.zig text
 *.yml text

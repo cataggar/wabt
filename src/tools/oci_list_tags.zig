@@ -1,11 +1,11 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const options = @import("oci_options.zig");
 const output = @import("oci_output.zig");
 const runtime_mod = @import("oci_runtime.zig");
 
 pub const usage =
-    "Usage: wabt oci list-tags REGISTRY/REPOSITORY [options]\n" ++
+    "Usage: zabt oci list-tags REGISTRY/REPOSITORY [options]\n" ++
     "\n" ++
     "List all tags from one registry repository using bounded pagination.\n" ++
     "Output is stable versioned JSON with deterministic tag ordering.\n" ++
@@ -16,12 +16,12 @@ pub const usage =
 
 pub const Options = struct {
     repository_text: []const u8,
-    repository: wabt.oci.RegistryReference,
+    repository: zabt.oci.RegistryReference,
     json: bool = true,
     endpoint: options.EndpointOptions,
 };
 
-pub const Error = options.Error || wabt.oci.reference.Error ||
+pub const Error = options.Error || zabt.oci.reference.Error ||
     output.ExecutionError || error{
     MissingRepository,
     UnexpectedArgument,
@@ -51,7 +51,7 @@ pub fn parseArgs(args: []const []const u8) Error!Options {
     }
 
     const requested = repository_text orelse return error.MissingRepository;
-    const parsed = try wabt.oci.parseReference(requested, .list_tags);
+    const parsed = try zabt.oci.parseReference(requested, .list_tags);
     return .{
         .repository_text = requested,
         .repository = parsed.registry,

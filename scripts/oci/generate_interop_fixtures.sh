@@ -2,11 +2,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-MODE="${WABT_OCI_INTEROP_MODE:-refresh}"
+MODE="${ZABT_OCI_INTEROP_MODE:-refresh}"
 case "$MODE" in
   refresh | qualify) ;;
   *)
-    echo "WABT_OCI_INTEROP_MODE must be refresh or qualify" >&2
+    echo "ZABT_OCI_INTEROP_MODE must be refresh or qualify" >&2
     exit 1
     ;;
 esac
@@ -20,7 +20,7 @@ if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
   : "${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is required in GitHub Actions}"
   : "${RUNNER_TEMP:?RUNNER_TEMP is required in GitHub Actions}"
   [[ "$ROOT" == "$(cd "$GITHUB_WORKSPACE" && pwd)" ]]
-  STATE_ROOT="${WABT_OCI_INTEROP_STATE_DIR:-$RUNNER_TEMP/wabt-oci-interoperability}"
+  STATE_ROOT="${ZABT_OCI_INTEROP_STATE_DIR:-$RUNNER_TEMP/zabt-oci-interoperability}"
   STATE_ROOT="$(mkdir -p "$STATE_ROOT" && cd "$STATE_ROOT" && pwd)"
   RUNNER_TEMP_REAL="$(cd "$RUNNER_TEMP" && pwd)"
   case "$STATE_ROOT/" in
@@ -32,13 +32,13 @@ if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
   esac
 else
   case "$ROOT" in
-    /d/wabt-worktrees/*) ;;
+    /d/zabt-worktrees/*) ;;
     *)
-      echo "fixture generation requires a dedicated /d/wabt-worktrees checkout" >&2
+      echo "fixture generation requires a dedicated /d/zabt-worktrees checkout" >&2
       exit 1
       ;;
   esac
-  STATE_ROOT="${WABT_OCI_INTEROP_STATE_DIR:-$ROOT/zig-out/oci-interoperability}"
+  STATE_ROOT="${ZABT_OCI_INTEROP_STATE_DIR:-$ROOT/zig-out/oci-interoperability}"
   STATE_ROOT="$(mkdir -p "$STATE_ROOT" && cd "$STATE_ROOT" && pwd)"
   case "$STATE_ROOT/" in
     /d/*) ;;
@@ -49,7 +49,7 @@ else
   esac
 fi
 
-MAX_STATE_KIB="${WABT_OCI_INTEROP_MAX_STATE_KIB:-12582912}"
+MAX_STATE_KIB="${ZABT_OCI_INTEROP_MAX_STATE_KIB:-12582912}"
 [[ "$MAX_STATE_KIB" =~ ^[0-9]+$ ]] && [[ "$MAX_STATE_KIB" -gt 0 ]]
 ulimit -f 524288
 
@@ -108,7 +108,7 @@ download() {
   fi
   local partial="${output}.partial"
   rm -f "$partial"
-  curl -fsSL --retry 3 --max-time 120 -A "wabt-oci-fixture-generator/1" -o "$partial" "$url" && mv "$partial" "$output"
+  curl -fsSL --retry 3 --max-time 120 -A "zabt-oci-fixture-generator/1" -o "$partial" "$url" && mv "$partial" "$output"
 }
 
 verify_sha() {
@@ -253,8 +253,8 @@ LD_PRELOAD="$BIN/fixed_realtime.so" \
   zig run "$ROOT/tools/oci_fixture_manifest.zig" -- check-fixed-clock "$FIXED_CREATED"
 
 zig build -Doptimize=safe -Dversion=oci-fixtures
-WABT="$ROOT/zig-out/bin/wabt"
-[[ "$("$WABT" version)" == "wabt oci-fixtures" ]]
+ZABT="$ROOT/zig-out/bin/zabt"
+[[ "$("$ZABT" version)" == "zabt oci-fixtures" ]]
 
 mkdir -p "$WORK"/{stage,pulls,layouts,logs,registry-data}
 cp "$ROOT/src/component/fixtures/stdio-echo.wasm" "$WORK/stage/component.wasm"
@@ -305,8 +305,8 @@ done
 kill -0 "$REGISTRY_PID"
 [[ "$REGISTRY_READY" == 1 ]]
 
-run_wabt() {
-  "$WABT" "$@"
+run_zabt() {
+  "$ZABT" "$@"
 }
 
 LD_PRELOAD="$BIN/fixed_realtime.so" "$BIN/wkg" oci push \
@@ -326,33 +326,33 @@ LD_PRELOAD="$BIN/fixed_realtime.so" "$BIN/wkg" oci push \
 WKG_ROOT="$(awk '/^digest:/{print $2}' "$WORK/logs/wkg-push.txt")"
 WKG_REPRO_ROOT="$(awk '/^digest:/{print $2}' "$WORK/logs/wkg-push-repro.txt")"
 [[ "$WKG_ROOT" == "$WKG_REPRO_ROOT" ]]
-run_wabt oci inspect "$REGISTRY_HOST/wabt/wkg:fixture" \
+run_zabt oci inspect "$REGISTRY_HOST/wabt/wkg:fixture" \
   --plain-http --no-credential-discovery --json \
-  >"$WORK/logs/wabt-inspect-wkg.json"
-run_wabt oci pull "$REGISTRY_HOST/wabt/wkg:fixture" \
-  -o "$WORK/pulls/wkg-by-wabt.wasm" \
+  >"$WORK/logs/zabt-inspect-wkg.json"
+run_zabt oci pull "$REGISTRY_HOST/wabt/wkg:fixture" \
+  -o "$WORK/pulls/wkg-by-zabt.wasm" \
   --plain-http --no-credential-discovery --json \
-  >"$WORK/logs/wabt-pull-wkg.json"
-cmp "$WORK/stage/component.wasm" "$WORK/pulls/wkg-by-wabt.wasm"
-run_wabt oci copy "$REGISTRY_HOST/wabt/wkg:fixture" \
+  >"$WORK/logs/zabt-pull-wkg.json"
+cmp "$WORK/stage/component.wasm" "$WORK/pulls/wkg-by-zabt.wasm"
+run_zabt oci copy "$REGISTRY_HOST/wabt/wkg:fixture" \
   "oci:$WORK/layouts/wkg-wasm-v0:fixture" \
   --source-plain-http --source-no-credential-discovery --json \
-  >"$WORK/logs/wabt-copy-wkg-layout.json"
+  >"$WORK/logs/zabt-copy-wkg-layout.json"
 
-run_wabt oci push "$REGISTRY_HOST/wabt/wabt-v0:fixture" \
+run_zabt oci push "$REGISTRY_HOST/wabt/wabt-v0:fixture" \
   "$WORK/stage/component.wasm" \
   --created "$FIXED_CREATED" --author wabt-interop \
   --plain-http --no-credential-discovery --json \
-  >"$WORK/logs/wabt-push-v0.json"
+  >"$WORK/logs/zabt-push-v0.json"
 "$BIN/wkg" oci pull --color never --insecure "$REGISTRY_HOST" \
-  -o "$WORK/pulls/wabt-v0-by-wkg.wasm" \
+  -o "$WORK/pulls/zabt-v0-by-wkg.wasm" \
   "$REGISTRY_HOST/wabt/wabt-v0:fixture" \
-  >"$WORK/logs/wkg-pull-wabt-v0.txt"
-cmp "$WORK/stage/component.wasm" "$WORK/pulls/wabt-v0-by-wkg.wasm"
-run_wabt oci copy "$REGISTRY_HOST/wabt/wabt-v0:fixture" \
+  >"$WORK/logs/wkg-pull-zabt-v0.txt"
+cmp "$WORK/stage/component.wasm" "$WORK/pulls/zabt-v0-by-wkg.wasm"
+run_zabt oci copy "$REGISTRY_HOST/wabt/wabt-v0:fixture" \
   "oci:$WORK/layouts/wabt-wasm-v0:fixture" \
   --source-plain-http --source-no-credential-discovery --json \
-  >"$WORK/logs/wabt-copy-v0-layout.json"
+  >"$WORK/logs/zabt-copy-v0-layout.json"
 
 for spec in v1.0 v1.1; do
   tag="oras-$spec"
@@ -367,60 +367,60 @@ for spec in v1.0 v1.1; do
       "$REGISTRY_HOST/wabt/oras:$tag" \
       "component.wasm:application/wasm"
   ) >"$WORK/logs/oras-push-$spec.json"
-  run_wabt oci inspect "$REGISTRY_HOST/wabt/oras:$tag" \
+  run_zabt oci inspect "$REGISTRY_HOST/wabt/oras:$tag" \
     --plain-http --no-credential-discovery --json \
-    >"$WORK/logs/wabt-inspect-oras-$spec.json"
-  run_wabt oci pull "$REGISTRY_HOST/wabt/oras:$tag" \
-    -o "$WORK/pulls/oras-$spec-by-wabt.wasm" \
+    >"$WORK/logs/zabt-inspect-oras-$spec.json"
+  run_zabt oci pull "$REGISTRY_HOST/wabt/oras:$tag" \
+    -o "$WORK/pulls/oras-$spec-by-zabt.wasm" \
     --plain-http --no-credential-discovery --json \
-    >"$WORK/logs/wabt-pull-oras-$spec.json"
-  cmp "$WORK/stage/component.wasm" "$WORK/pulls/oras-$spec-by-wabt.wasm"
-  run_wabt oci copy "$REGISTRY_HOST/wabt/oras:$tag" \
+    >"$WORK/logs/zabt-pull-oras-$spec.json"
+  cmp "$WORK/stage/component.wasm" "$WORK/pulls/oras-$spec-by-zabt.wasm"
+  run_zabt oci copy "$REGISTRY_HOST/wabt/oras:$tag" \
     "oci:$WORK/layouts/$layout:fixture" \
     --source-plain-http --source-no-credential-discovery --json \
-    >"$WORK/logs/wabt-copy-$layout.json"
+    >"$WORK/logs/zabt-copy-$layout.json"
 done
 
-run_wabt oci push "$REGISTRY_HOST/wabt/wabt-oci:fixture" \
+run_zabt oci push "$REGISTRY_HOST/wabt/wabt-oci:fixture" \
   "$WORK/stage/component.wasm" \
   --format oci --created "$FIXED_CREATED" \
   --plain-http --no-credential-discovery --json \
-  >"$WORK/logs/wabt-push-oci.json"
+  >"$WORK/logs/zabt-push-oci.json"
 "$BIN/oras" resolve --plain-http --full-reference \
   "$REGISTRY_HOST/wabt/wabt-oci:fixture" \
-  >"$WORK/logs/oras-resolve-wabt-oci.txt"
+  >"$WORK/logs/oras-resolve-zabt-oci.txt"
 "$BIN/oras" manifest fetch --plain-http \
   "$REGISTRY_HOST/wabt/wabt-oci:fixture" \
-  >"$WORK/logs/oras-manifest-wabt-oci.json"
-mkdir -p "$WORK/pulls/wabt-oci-by-oras"
+  >"$WORK/logs/oras-manifest-zabt-oci.json"
+mkdir -p "$WORK/pulls/zabt-oci-by-oras"
 "$BIN/oras" pull --plain-http --no-tty \
-  -o "$WORK/pulls/wabt-oci-by-oras" \
+  -o "$WORK/pulls/zabt-oci-by-oras" \
   "$REGISTRY_HOST/wabt/wabt-oci:fixture" \
-  >"$WORK/logs/oras-pull-wabt-oci.txt"
-cmp "$WORK/stage/component.wasm" "$WORK/pulls/wabt-oci-by-oras/component.wasm"
+  >"$WORK/logs/oras-pull-zabt-oci.txt"
+cmp "$WORK/stage/component.wasm" "$WORK/pulls/zabt-oci-by-oras/component.wasm"
 if "$BIN/wkg" oci pull --color never --insecure "$REGISTRY_HOST" \
-  -o "$WORK/pulls/wabt-oci-by-wkg.wasm" \
+  -o "$WORK/pulls/zabt-oci-by-wkg.wasm" \
   "$REGISTRY_HOST/wabt/wabt-oci:fixture" \
-  >"$WORK/logs/wkg-reject-wabt-oci.stdout" \
-  2>"$WORK/logs/wkg-reject-wabt-oci.stderr"; then
+  >"$WORK/logs/wkg-reject-zabt-oci.stdout" \
+  2>"$WORK/logs/wkg-reject-zabt-oci.stderr"; then
   echo "wkg unexpectedly accepted generic OCI output" >&2
   exit 1
 fi
-[[ ! -e "$WORK/pulls/wabt-oci-by-wkg.wasm" ]]
-grep -Eiq 'config|media|wasm' "$WORK/logs/wkg-reject-wabt-oci.stderr"
-run_wabt oci copy "$REGISTRY_HOST/wabt/wabt-oci:fixture" \
+[[ ! -e "$WORK/pulls/zabt-oci-by-wkg.wasm" ]]
+grep -Eiq 'config|media|wasm' "$WORK/logs/wkg-reject-zabt-oci.stderr"
+run_zabt oci copy "$REGISTRY_HOST/wabt/wabt-oci:fixture" \
   "oci:$WORK/layouts/wabt-oci-v1.1:fixture" \
   --source-plain-http --source-no-credential-discovery --json \
-  >"$WORK/logs/wabt-copy-oci-layout.json"
+  >"$WORK/logs/zabt-copy-oci-layout.json"
 
-run_wabt oci copy \
+run_zabt oci copy \
   "oci:$WORK/layouts/wabt-oci-v1.1:fixture" \
   "oci:$WORK/layouts/copy-roundtrip:fixture" \
   --json >"$WORK/logs/copy-layout-layout.json"
 zig run "$ROOT/tools/oci_fixture_manifest.zig" -- compare-root-digest \
   "$WORK/logs/copy-layout-layout.json" \
-  "$WORK/logs/wabt-push-oci.json"
-run_wabt oci copy \
+  "$WORK/logs/zabt-push-oci.json"
+run_zabt oci copy \
   "oci:$WORK/layouts/wkg-wasm-v0:fixture" \
   "$REGISTRY_HOST/wabt/wkg-layout-copy:fixture" \
   --destination-plain-http --destination-no-credential-discovery --json \
@@ -430,7 +430,7 @@ run_wabt oci copy \
   "$REGISTRY_HOST/wabt/wkg-layout-copy:fixture" \
   >"$WORK/logs/wkg-pull-layout-copy.txt"
 cmp "$WORK/stage/component.wasm" "$WORK/pulls/wkg-layout-roundtrip.wasm"
-run_wabt oci copy \
+run_zabt oci copy \
   "$REGISTRY_HOST/wabt/oras:oras-v1.1" \
   "$REGISTRY_HOST/wabt/oras-registry-copy:fixture" \
   --source-plain-http --destination-plain-http \
@@ -450,32 +450,32 @@ cmp "$WORK/stage/component.wasm" "$WORK/pulls/oras-registry-copy/component.wasm"
 "$BIN/oras" cp --from-plain-http --to-plain-http --no-tty \
   "$REGISTRY_HOST/wabt/wabt-oci:fixture" \
   "$REGISTRY_HOST/wabt/index:wabt" \
-  >"$WORK/logs/oras-copy-index-wabt.txt"
+  >"$WORK/logs/oras-copy-index-zabt.txt"
 "$BIN/oras" manifest index create --plain-http \
   --artifact-type application/wasm \
   --annotation "org.opencontainers.image.created=$FIXED_CREATED" \
   "$REGISTRY_HOST/wabt/index:fixture" oras wabt \
   >"$WORK/logs/oras-create-index.txt"
-run_wabt oci inspect "$REGISTRY_HOST/wabt/index:fixture" \
+run_zabt oci inspect "$REGISTRY_HOST/wabt/index:fixture" \
   --plain-http --no-credential-discovery --json \
-  >"$WORK/logs/wabt-inspect-index.json"
-if run_wabt oci pull "$REGISTRY_HOST/wabt/index:fixture" \
+  >"$WORK/logs/zabt-inspect-index.json"
+if run_zabt oci pull "$REGISTRY_HOST/wabt/index:fixture" \
   -o "$WORK/pulls/index.wasm" \
   --plain-http --no-credential-discovery --json \
-  >"$WORK/logs/wabt-pull-index.stdout" \
-  2>"$WORK/logs/wabt-pull-index.stderr"; then
-  echo "WABT unexpectedly extracted an index" >&2
+  >"$WORK/logs/zabt-pull-index.stdout" \
+  2>"$WORK/logs/zabt-pull-index.stderr"; then
+  echo "Zabt unexpectedly extracted an index" >&2
   exit 1
 fi
 [[ ! -e "$WORK/pulls/index.wasm" ]]
-grep -Eiq 'unsupported|direct|manifest|index|extract' "$WORK/logs/wabt-pull-index.stderr"
-run_wabt oci copy "$REGISTRY_HOST/wabt/index:fixture" \
+grep -Eiq 'unsupported|direct|manifest|index|extract' "$WORK/logs/zabt-pull-index.stderr"
+run_zabt oci copy "$REGISTRY_HOST/wabt/index:fixture" \
   "oci:$WORK/layouts/index:fixture" \
   --source-plain-http --source-no-credential-discovery --json \
-  >"$WORK/logs/wabt-copy-index-layout.json"
+  >"$WORK/logs/zabt-copy-index-layout.json"
 
 find "$WORK/layouts" -type f \
-  \( -name '.wabt-oci.lock' -o -name '.*.wabt-oci-bootstrap.lock' \) \
+  \( -name '.zabt-oci.lock' -o -name '.*.zabt-oci-bootstrap.lock' \) \
   -delete
 
 if [[ "$MODE" == refresh ]]; then
@@ -499,7 +499,7 @@ cp "$ROOT/src/fixtures/oci/manifest.json" "$RESULTS/manifest.json"
 printf 'mode=%s\nverified=%s\n' "$MODE" "$FIXED_CREATED" >"$RESULTS/status.txt"
 
 find "$WORK/layouts" \
-  \( -name '.wabt-oci*' -o -name '.*.wabt-oci-bootstrap.lock' -o \
+  \( -name '.zabt-oci*' -o -name '.*.zabt-oci-bootstrap.lock' -o \
   -name '*.partial' -o -name '*.tmp' \) |
   grep . && {
     echo "partial generation output remains" >&2

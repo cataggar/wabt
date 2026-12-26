@@ -1,11 +1,11 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const options = @import("oci_options.zig");
 const output = @import("oci_output.zig");
 const runtime_mod = @import("oci_runtime.zig");
 
 pub const usage =
-    "Usage: wabt oci pull REF -o FILE [options]\n" ++
+    "Usage: zabt oci pull REF -o FILE [options]\n" ++
     "\n" ++
     "Pull one supported direct Wasm artifact from a registry or OCI layout.\n" ++
     "The explicit output is atomically published and is not overwritten unless\n" ++
@@ -19,14 +19,14 @@ pub const usage =
 
 pub const Options = struct {
     reference_text: []const u8,
-    reference: wabt.oci.Reference,
+    reference: zabt.oci.Reference,
     output_file: []const u8,
     force: bool = false,
     json: bool = false,
     endpoint: ?options.EndpointOptions,
 };
 
-pub const Error = options.Error || wabt.oci.reference.Error ||
+pub const Error = options.Error || zabt.oci.reference.Error ||
     output.ExecutionError || error{
     MissingReference,
     MissingOutput,
@@ -73,7 +73,7 @@ pub fn parseArgs(args: []const []const u8) Error!Options {
 
     const requested = reference_text orelse return error.MissingReference;
     const output_file_value = output_file orelse return error.MissingOutput;
-    const parsed = try wabt.oci.parseReference(requested, .source);
+    const parsed = try zabt.oci.parseReference(requested, .source);
     return .{
         .reference_text = requested,
         .reference = parsed,
@@ -89,10 +89,10 @@ pub fn execute(
     runtime: *runtime_mod.Runtime,
 ) Error!void {
     const parsed = try parseArgs(args);
-    const extraction_options: wabt.oci.ExtractionOptions = .{
+    const extraction_options: zabt.oci.ExtractionOptions = .{
         .force = parsed.force,
     };
-    wabt.oci.preflightExtractionOutput(
+    zabt.oci.preflightExtractionOutput(
         runtime.io,
         parsed.output_file,
         extraction_options,
@@ -120,7 +120,7 @@ pub fn execute(
             );
         },
         .layout => |reference| {
-            var source = wabt.oci.LayoutSource.init(
+            var source = zabt.oci.LayoutSource.init(
                 runtime.io,
                 runtime.allocator,
                 reference.path,
@@ -151,12 +151,12 @@ fn pullResolved(
     runtime: *runtime_mod.Runtime,
     parsed: Options,
     canonical: []const u8,
-    source: wabt.oci.Source,
-    root_descriptor: wabt.oci.Descriptor,
+    source: zabt.oci.Source,
+    root_descriptor: zabt.oci.Descriptor,
     manifest_bytes: []const u8,
-    extraction_options: wabt.oci.ExtractionOptions,
+    extraction_options: zabt.oci.ExtractionOptions,
 ) output.ExecutionError!void {
-    var document = wabt.oci.parseDocument(
+    var document = zabt.oci.parseDocument(
         runtime.allocator,
         manifest_bytes,
     ) catch |err| return output.mapExecutionError(err);
@@ -166,7 +166,7 @@ fn pullResolved(
         .manifest => |manifest| manifest.value,
     };
 
-    const result = wabt.oci.extractResolvedSource(
+    const result = zabt.oci.extractResolvedSource(
         runtime.io,
         runtime.allocator,
         source,

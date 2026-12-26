@@ -330,20 +330,20 @@ const readme_text =
     \\registry are required):
     \\
     \\```sh
-    \\WABT_OCI_INTEROP_STATE_DIR=/d/wabt-worktrees/.cache/wabt-oci-interop \
+    \\ZABT_OCI_INTEROP_STATE_DIR=/d/zabt-worktrees/.cache/zabt-oci-interop \
     \\  scripts/oci/generate_interop_fixtures.sh
     \\```
     \\
     \\To execute the same live matrix without replacing producer metadata:
     \\
     \\```sh
-    \\WABT_OCI_INTEROP_MODE=qualify \
-    \\  WABT_OCI_INTEROP_STATE_DIR=/d/wabt-worktrees/.cache/wabt-oci-interop \
+    \\ZABT_OCI_INTEROP_MODE=qualify \
+    \\  ZABT_OCI_INTEROP_STATE_DIR=/d/zabt-worktrees/.cache/zabt-oci-interop \
     \\  scripts/oci/generate_interop_fixtures.sh
     \\```
     \\
     \\The fixed producer timestamp is `2026-09-19T00:00:00Z`. External tools are
-    \\fixture producers only and are never needed by WABT at runtime or by ordinary
+    \\fixture producers only and are never needed by Zabt at runtime or by ordinary
     \\tests.
     \\
 ;
@@ -429,8 +429,8 @@ fn copyTree(allocator: std.mem.Allocator, io: std.Io, src_root: []const u8, dst_
 }
 
 fn isLeftoverName(name: []const u8) bool {
-    return std.mem.startsWith(u8, name, ".wabt-oci") or
-        std.mem.endsWith(u8, name, ".wabt-oci-bootstrap.lock") or
+    return std.mem.startsWith(u8, name, ".zabt-oci") or
+        std.mem.endsWith(u8, name, ".zabt-oci-bootstrap.lock") or
         std.mem.endsWith(u8, name, ".partial") or
         std.mem.endsWith(u8, name, ".tmp");
 }
@@ -1309,12 +1309,12 @@ fn verifyQualificationProducers(
         fail("wkg source tree changed", .{});
     }
 
-    const wabt_bin = try std.fs.path.join(allocator, &.{ repo_path, "zig-out", "bin", "wabt" });
-    defer allocator.free(wabt_bin);
-    const wabt_ver_out = try runOutput(allocator, io, &.{ wabt_bin, "version" }, environ_map);
-    defer allocator.free(wabt_ver_out);
-    if (!std.mem.eql(u8, wabt_ver_out, "wabt oci-fixtures")) {
-        fail("WABT qualification build version drift", .{});
+    const zabt_bin = try std.fs.path.join(allocator, &.{ repo_path, "zig-out", "bin", "zabt" });
+    defer allocator.free(zabt_bin);
+    const zabt_ver_out = try runOutput(allocator, io, &.{ zabt_bin, "version" }, environ_map);
+    defer allocator.free(zabt_ver_out);
+    if (!std.mem.eql(u8, zabt_ver_out, "zabt oci-fixtures")) {
+        fail("Zabt qualification build version drift", .{});
     }
 }
 
@@ -1568,7 +1568,7 @@ fn runWrite(
         &.{ tools_path, "rustup", "toolchains", "1.97.0-aarch64-unknown-linux-gnu", "bin" },
     );
     const zig_bin = try findOnPath(ar, io, environ_map, "zig");
-    const wabt_bin = try std.fs.path.join(ar, &.{ repo_path, "zig-out", "bin", "wabt" });
+    const zabt_bin = try std.fs.path.join(ar, &.{ repo_path, "zig-out", "bin", "zabt" });
 
     var producers = root_obj.getPtr("producers").?.object;
     var oras_obj = producers.getPtr("oras").?.object;
@@ -1614,9 +1614,9 @@ fn runWrite(
     try fixed_rt_obj.put(ar, "binarySha256", .{ .string = try ar.dupe(u8, &fixed_so_info.sha256) });
     try producers.put(ar, "fixedRealtime", .{ .object = fixed_rt_obj });
 
-    var wabt_under_test = producers.getPtr("wabtUnderTest").?.object;
-    try updateProducerBinaryRecord(ar, io, environ_map, &wabt_under_test, wabt_bin, &.{ wabt_bin, "version" }, null);
-    try producers.put(ar, "wabtUnderTest", .{ .object = wabt_under_test });
+    var zabt_under_test = producers.getPtr("wabtUnderTest").?.object;
+    try updateProducerBinaryRecord(ar, io, environ_map, &zabt_under_test, zabt_bin, &.{ zabt_bin, "version" }, null);
+    try producers.put(ar, "wabtUnderTest", .{ .object = zabt_under_test });
     try root_obj.put(ar, "producers", .{ .object = producers });
 
     const source_dir = try std.fs.path.resolve(

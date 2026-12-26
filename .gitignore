@@ -4,10 +4,6 @@
 /zig-out/
 /out/
 
-# Python
-__pycache__/
-*.pyc
-
 # Editors
 .idea/
 .vscode/

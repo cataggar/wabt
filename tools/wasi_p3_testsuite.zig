@@ -1,9 +1,9 @@
-//! WASI Preview 3 (wasm32-wasip3) component decode + round-trip gate for wabt.
+//! WASI Preview 3 (wasm32-wasip3) component decode + round-trip gate for zabt.
 //!
-//! Feeds wabt the real-world `wasm32-wasip3` components from the upstream WASI
-//! testsuite and exercises wabt's component loader + writer on each one:
-//!   1. `wabt component objdump <fixture>.wasm`
-//!   2. `wabt component objdump <fixture>.wasm -o <reemit.wasm>` and verifies
+//! Feeds zabt the real-world `wasm32-wasip3` components from the upstream WASI
+//! testsuite and exercises zabt's component loader + writer on each one:
+//!   1. `zabt component objdump <fixture>.wasm`
+//!   2. `zabt component objdump <fixture>.wasm -o <reemit.wasm>` and verifies
 //!      that `<reemit.wasm>` is byte-identical to `<fixture>.wasm>`.
 
 const std = @import("std");
@@ -11,10 +11,10 @@ const std = @import("std");
 const usage_text =
     \\Usage: wasi_p3_testsuite [options]
     \\
-    \\WASI Preview 3 (wasm32-wasip3) component decode + round-trip gate for wabt.
+    \\WASI Preview 3 (wasm32-wasip3) component decode + round-trip gate for zabt.
     \\
     \\Options:
-    \\  --wabt <path>     Path to the wabt CLI binary (default: wabt)
+    \\  --zabt <path>     Path to the zabt CLI binary (default: zabt)
     \\  --suite <dir>     Path to the vendored wasm32-wasip3 testsuite directory
     \\                    (default: tests/wasi-testsuite/tests/rust/testsuite/wasm32-wasip3)
     \\  --skip <path>     Skip-list JSON (default: tests/wasi-p3-testsuite-skip.json)
@@ -119,7 +119,7 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const args = try init.minimal.args.toSlice(alloc);
 
-    var wabt_path: []const u8 = "wabt";
+    var zabt_path: []const u8 = "zabt";
     var suite_dir: []const u8 = "tests/wasi-testsuite/tests/rust/testsuite/wasm32-wasip3";
     var skip_path: []const u8 = "tests/wasi-p3-testsuite-skip.json";
     var require_suite = false;
@@ -130,15 +130,15 @@ pub fn main(init: std.process.Init) !void {
         if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
             writeStdout(io, usage_text);
             return;
-        } else if (std.mem.eql(u8, arg, "--wabt")) {
+        } else if (std.mem.eql(u8, arg, "--zabt")) {
             i += 1;
             if (i >= args.len) {
-                writeStderr(io, "error: --wabt requires an argument\n");
+                writeStderr(io, "error: --zabt requires an argument\n");
                 std.process.exit(2);
             }
-            wabt_path = args[i];
-        } else if (std.mem.startsWith(u8, arg, "--wabt=")) {
-            wabt_path = arg["--wabt=".len..];
+            zabt_path = args[i];
+        } else if (std.mem.startsWith(u8, arg, "--zabt=")) {
+            zabt_path = arg["--zabt=".len..];
         } else if (std.mem.eql(u8, arg, "--suite")) {
             i += 1;
             if (i >= args.len) {
@@ -225,8 +225,8 @@ pub fn main(init: std.process.Init) !void {
     try printStdout(
         io,
         alloc,
-        "wasi-p3-testsuite: suite={s} wabt={s} ({d} fixtures)\n",
-        .{ name, wabt_path, fixtures.items.len },
+        "wasi-p3-testsuite: suite={s} zabt={s} ({d} fixtures)\n",
+        .{ name, zabt_path, fixtures.items.len },
     );
 
     var passed_count: usize = 0;
@@ -243,18 +243,18 @@ pub fn main(init: std.process.Init) !void {
 
         const wasm_path = try std.fs.path.join(alloc, &.{ suite_dir, wasm_file });
 
-        // 1. Decode: wabt's component loader must parse the component.
+        // 1. Decode: zabt's component loader must parse the component.
         const decode_res = try runCmd(
             alloc,
             io,
             init.environ_map,
-            &.{ wabt_path, "component", "objdump", wasm_path },
+            &.{ zabt_path, "component", "objdump", wasm_path },
         );
         if (decode_res.code != 0) {
             const trimmed = std.mem.trim(u8, decode_res.combined, " \t\r\n");
             const err_msg = try std.fmt.allocPrint(
                 alloc,
-                "`wabt component objdump` exited {d}\n{s}",
+                "`zabt component objdump` exited {d}\n{s}",
                 .{ decode_res.code, trimmed },
             );
             try failed.append(alloc, .{ .name = fname, .err = err_msg });
@@ -274,7 +274,7 @@ pub fn main(init: std.process.Init) !void {
             alloc,
             io,
             init.environ_map,
-            &.{ wabt_path, "component", "objdump", wasm_path, "-o", out_path },
+            &.{ zabt_path, "component", "objdump", wasm_path, "-o", out_path },
         );
 
         var rt_err: ?[]const u8 = null;
@@ -282,7 +282,7 @@ pub fn main(init: std.process.Init) !void {
             const trimmed = std.mem.trim(u8, rt_res.combined, " \t\r\n");
             rt_err = try std.fmt.allocPrint(
                 alloc,
-                "`wabt component objdump -o` exited {d}\n{s}",
+                "`zabt component objdump -o` exited {d}\n{s}",
                 .{ rt_res.code, trimmed },
             );
         } else {

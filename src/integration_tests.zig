@@ -1,4 +1,4 @@
-//! End-to-end integration tests that exercise multiple wabt modules together.
+//! End-to-end integration tests that exercise multiple zabt modules together.
 //!
 //! Each test crosses at least two module boundaries (parser → writer,
 //! reader → validator → writer, etc.) to verify the pipeline works
@@ -513,7 +513,7 @@ test "an element segment carries a concrete type index of any size" {
 test "a table initializer survives binary → text → binary" {
     const allocator = std.testing.allocator;
 
-    // Every one of these is a module wabt used to print less of than it
+    // Every one of these is a module zabt used to print less of than it
     // read: the initializer was decoded, kept and re-encoded, and dropped
     // by the text writer alone. The loop below is the one the printer
     // fidelity metric runs -- read the binary, print it, read the text

@@ -141,9 +141,9 @@ test "OCI qualification workflow, manifest, documentation, and package contracts
     try requireText(allocator, workflow_path, &.{
         "runs-on: ubuntu-26.04-arm",
         "persist-credentials: false",
-        "WABT_OCI_INTEROP_MODE: qualify",
-        "WABT_OCI_INTEROP_STATE_DIR=$RUNNER_TEMP/wabt-oci-interoperability",
-        "${{ runner.temp }}/wabt-oci-interoperability/tools/downloads",
+        "ZABT_OCI_INTEROP_MODE: qualify",
+        "ZABT_OCI_INTEROP_STATE_DIR=$RUNNER_TEMP/zabt-oci-interoperability",
+        "${{ runner.temp }}/zabt-oci-interoperability/tools/downloads",
         "for pass in one two",
         "scripts/oci/generate_interop_fixtures.sh",
         "scripts/oci/verify_interop_fixtures.sh",
@@ -246,8 +246,8 @@ test "OCI qualification workflow, manifest, documentation, and package contracts
     }
 
     try requireText(allocator, "scripts/oci/generate_interop_fixtures.sh", &.{
-        "WABT_OCI_INTEROP_MODE",
-        "WABT_OCI_INTEROP_STATE_DIR",
+        "ZABT_OCI_INTEROP_MODE",
+        "ZABT_OCI_INTEROP_STATE_DIR",
         "RUNNER_TEMP",
         "registry\" serve",
         "oci_fixture_manifest.zig\" -- qualify",
@@ -269,18 +269,18 @@ test "OCI qualification workflow, manifest, documentation, and package contracts
 
     // 4. Check documentation, CLI, packaging, provenance, notices, and CI workflow contracts.
     try requireNormalizedText(allocator, "docs/oci.md", &.{
-        "wabt oci push",
-        "wabt oci pull",
-        "wabt oci copy",
-        "wabt oci inspect",
-        "wabt oci resolve",
-        "wabt oci list-tags",
-        "wabt.oci.push",
-        "wabt.oci.pull",
-        "wabt.oci.copy",
-        "wabt.oci.inspect",
-        "wabt.oci.resolve",
-        "wabt.oci.list-tags",
+        "zabt oci push",
+        "zabt oci pull",
+        "zabt oci copy",
+        "zabt oci inspect",
+        "zabt oci resolve",
+        "zabt oci list-tags",
+        "zabt.oci.push",
+        "zabt.oci.pull",
+        "zabt.oci.copy",
+        "zabt.oci.inspect",
+        "zabt.oci.resolve",
+        "zabt.oci.list-tags",
         "operator-run azure container registry walkthrough",
         "00000000-0000-0000-0000-000000000000",
         "az acr login --name \"$acr_name\" --expose-token",
@@ -299,7 +299,7 @@ test "OCI qualification workflow, manifest, documentation, and package contracts
     });
 
     try requireText(allocator, "src/tools/oci.zig", &.{
-        "https://github.com/cataggar/wabt/blob/main/docs/oci.md",
+        "https://github.com/wazig-dev/zabt/blob/main/docs/oci.md",
         "never execute downloaded WebAssembly",
     });
 
@@ -316,11 +316,6 @@ test "OCI qualification workflow, manifest, documentation, and package contracts
         "## Highlights",
         "## Full changelog",
         "## Install",
-    });
-
-    try requireText(allocator, "scripts/build_wheels.py", &.{
-        "(\"docs/oci.md\", \"docs/oci.md\")",
-        "(\"docs/oci-authentication.md\", \"docs/oci-authentication.md\")",
     });
 
     try requireText(allocator, "src/fixtures/oci/README.md", &.{

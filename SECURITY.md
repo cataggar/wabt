@@ -2,9 +2,9 @@
 
 ## Scope
 
-This repository is an independent **rewrite** of the WebAssembly Binary
-Toolkit in Zig, maintained by volunteers with AI assistance. It shares a
-name, a CLI heritage, and a test suite with
+Zabt is an independent fork of the WebAssembly Binary Toolkit, rewritten in
+Zig and maintained by volunteers with AI assistance. It shares a CLI
+heritage and a test suite with
 [WebAssembly/wabt](https://github.com/WebAssembly/wabt), but it shares no
 code with it.
 
@@ -26,7 +26,7 @@ That distinction matters for reporting:
 
 Report privately through GitHub's private vulnerability reporting:
 
-**<https://github.com/cataggar/wabt/security/advisories/new>**
+**<https://github.com/wazig-dev/zabt/security/advisories/new>**
 
 This creates a private advisory draft visible only to you and the
 maintainers. If you prefer, you can request a private fork from that
@@ -41,8 +41,8 @@ you informed of what we decide to do with yours.
 - A description of the vulnerability and its impact
 - How to reproduce it, including the input module — a `.wasm`, `.wat`, or
   `.wast` file, or the steps to generate one
-- Which `wabt` subcommand is affected (for example `wabt spec to-json`,
-  `wabt module validate`, `wabt component new`)
+- Which `zabt` subcommand is affected (for example `zabt spec to-json`,
+  `zabt module validate`, `zabt component new`)
 - The commit SHA or release tag you observed it on
 - The build you tested: `zig version` and the `-Doptimize` mode, or the
   release artifact name if you used a published binary
@@ -55,11 +55,11 @@ the right things first.
 
 ## Threat model
 
-The `wabt` tools are expected to be run on **untrusted input**. Someone
+The `zabt` tools are expected to be run on **untrusted input**. Someone
 who can hand you a crafted module should not be able to do anything worse
 than make the tool exit with an error.
 
-`wabt` does not execute WebAssembly. It parses, validates, transforms and
+`zabt` does not execute WebAssembly. It parses, validates, transforms and
 prints modules; it has no interpreter, JIT, or AOT compiler, and it never
 runs guest code. Conformance testing against the WebAssembly spec suite
 lives in [cataggar/wamr](https://github.com/cataggar/wamr), which is where
@@ -105,9 +105,10 @@ these tools on untrusted input.
 ## Supported versions
 
 Only the most recent release and the current `main` branch receive
-security fixes. This project is pre-1.0 and publishes `3.0.0-dev.*`
+security fixes. This project is in beta and publishes `1.0.0-beta.*`
 releases; there are no maintenance branches and no backports to earlier
-tags. Fixes ship in the next release from `main`.
+tags, including the `wabt` releases made before the project was renamed.
+Fixes ship in the next release from `main`.
 
 ## Advisories and credit
 

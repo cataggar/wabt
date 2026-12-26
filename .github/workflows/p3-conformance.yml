@@ -1,6 +1,6 @@
 name: WASI P3 conformance
 
-# Phase 3b of cataggar/wabt#267: validate wabt-produced WASI Preview 3
+# Phase 3b of wazig-dev/zabt#267: validate zabt-produced WASI Preview 3
 # components against a pinned upstream Wasmtime. Runs on push-to-main and
 # nightly (plus manual dispatch) — intentionally NOT on `pull_request`, so it
 # never gates PRs. Zig and Wasmtime are installed from GitHub releases via the
@@ -48,7 +48,7 @@ jobs:
     name: WASI P3 component decode (wasm32-wasip3 testsuite)
     runs-on: ubuntu-26.04
     # Decode every real-world wasm32-wasip3 component from the vendored
-    # upstream WASI testsuite with wabt's component loader. Needs only Zig +
+    # upstream WASI testsuite with zabt's component loader. Needs only Zig +
     # the `tests/wasi-testsuite` submodule (no Wasmtime). `-Dwasip3-require-suite`
     # makes a missing submodule a hard failure rather than a silent skip.
     steps:

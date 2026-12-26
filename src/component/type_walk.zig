@@ -20,7 +20,7 @@
 //! Originally extracted from `src/component/adapter/world_gc.zig`,
 //! which still owns the per-decl-metadata pre-pass and liveness
 //! solver. This module just provides the shared walk primitives so
-//! `wabt component compose` can reuse them when topologically
+//! `zabt component compose` can reuse them when topologically
 //! emitting consumer types into a wrapping component.
 //!
 //! Limitations (deliberate, mirrored from `world_gc`):

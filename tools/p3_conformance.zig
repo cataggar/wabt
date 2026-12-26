@@ -1,12 +1,12 @@
-//! WASI Preview 3 (component-model-async) conformance gate for wabt.
+//! WASI Preview 3 (component-model-async) conformance gate for zabt.
 //!
-//! wabt is a toolkit: it produces components, it does not run them. This gate
-//! validates that the components wabt produces from P3 guest fixtures are
+//! zabt is a toolkit: it produces components, it does not run them. This gate
+//! validates that the components zabt produces from P3 guest fixtures are
 //! accepted by upstream Wasmtime. For each `tests/p3/<name>.wat` fixture it runs:
 //!
-//!   1. `wabt text parse <name>.wat -o core.wasm`
-//!   2. `wabt component embed -w hello world.wit core.wasm -o embed.wasm`
-//!   3. `wabt component new embed.wasm -o component.wasm`
+//!   1. `zabt text parse <name>.wat -o core.wasm`
+//!   2. `zabt component embed -w hello world.wit core.wasm -o embed.wasm`
+//!   3. `zabt component new embed.wasm -o component.wasm`
 //!   4. `wasmtime compile <p3 flags> component.wasm -o component.cwasm`
 
 const std = @import("std");
@@ -26,10 +26,10 @@ const wasmtime_flags = [_][]const u8{
 const usage_text =
     \\Usage: p3_conformance [options]
     \\
-    \\wabt WASI Preview 3 conformance gate.
+    \\zabt WASI Preview 3 conformance gate.
     \\
     \\Options:
-    \\  --wabt <path>         Path to the wabt CLI binary (default: wabt)
+    \\  --zabt <path>         Path to the zabt CLI binary (default: zabt)
     \\  --fixtures <dir>      Directory of <name>.wat fixtures (default: tests/p3)
     \\  --skip <path>         Skip-list JSON (default: tests/p3-conformance-skip.json)
     \\  --require-wasmtime    Fail (not skip) when no usable Wasmtime is found
@@ -150,7 +150,7 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const args = try init.minimal.args.toSlice(alloc);
 
-    var wabt_path: []const u8 = "wabt";
+    var zabt_path: []const u8 = "zabt";
     var fixtures_dir: []const u8 = "tests/p3";
     var skip_path: []const u8 = "tests/p3-conformance-skip.json";
     var require_wasmtime = false;
@@ -161,15 +161,15 @@ pub fn main(init: std.process.Init) !void {
         if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
             writeStdout(io, usage_text);
             return;
-        } else if (std.mem.eql(u8, arg, "--wabt")) {
+        } else if (std.mem.eql(u8, arg, "--zabt")) {
             i += 1;
             if (i >= args.len) {
-                writeStderr(io, "error: --wabt requires an argument\n");
+                writeStderr(io, "error: --zabt requires an argument\n");
                 std.process.exit(2);
             }
-            wabt_path = args[i];
-        } else if (std.mem.startsWith(u8, arg, "--wabt=")) {
-            wabt_path = arg["--wabt=".len..];
+            zabt_path = args[i];
+        } else if (std.mem.startsWith(u8, arg, "--zabt=")) {
+            zabt_path = arg["--zabt=".len..];
         } else if (std.mem.eql(u8, arg, "--fixtures")) {
             i += 1;
             if (i >= args.len) {
@@ -258,7 +258,7 @@ pub fn main(init: std.process.Init) !void {
     var skipped_count: usize = 0;
     var failed: std.ArrayListUnmanaged(Failure) = .empty;
 
-    try printStdout(io, alloc, "p3-conformance: wabt={s} wasmtime={s}\n", .{ wabt_path, wasmtime });
+    try printStdout(io, alloc, "p3-conformance: zabt={s} wasmtime={s}\n", .{ zabt_path, wasmtime });
 
     for (wat_files.items) |wat_file| {
         const name = wat_file[0 .. wat_file.len - ".wat".len];
@@ -281,9 +281,9 @@ pub fn main(init: std.process.Init) !void {
         const comp = try std.fs.path.join(alloc, &.{ tmp_dir, "component.wasm" });
         const cwasm = try std.fs.path.join(alloc, &.{ tmp_dir, "component.cwasm" });
 
-        const step1 = [_][]const u8{ wabt_path, "text", "parse", wat_path, "-o", core };
-        const step2 = [_][]const u8{ wabt_path, "component", "embed", "-w", world_name, fixture_wit, core, "-o", embed };
-        const step3 = [_][]const u8{ wabt_path, "component", "new", embed, "-o", comp };
+        const step1 = [_][]const u8{ zabt_path, "text", "parse", wat_path, "-o", core };
+        const step2 = [_][]const u8{ zabt_path, "component", "embed", "-w", world_name, fixture_wit, core, "-o", embed };
+        const step3 = [_][]const u8{ zabt_path, "component", "new", embed, "-o", comp };
         var step4_list: std.ArrayListUnmanaged([]const u8) = .empty;
         try step4_list.appendSlice(alloc, &.{ wasmtime, "compile" });
         try step4_list.appendSlice(alloc, &wasmtime_flags);

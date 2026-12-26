@@ -1,6 +1,6 @@
 ;; ── wasi:cli@0.2.x preview1 → preview2 adapter ──────────────────────────
 ;;
-;; Hand-authored WAT for the wabt-native preview1 adapter (tracks
+;; Hand-authored WAT for the zabt-native preview1 adapter (tracks
 ;; cataggar/wamr#453). Shape mirrors the wasmtime
 ;; `wasi_snapshot_preview1.command.wasm` adapter (see
 ;; ../README.md for the side-by-side dissection) with one
@@ -11,7 +11,7 @@
 ;; workaround added in #447/#448.
 ;;
 ;; Status: full preview1 surface wired through the v3 scope
-;; (cataggar/wabt#165 read-side + #166 write-side / sockets /
+;; (wazig-dev/zabt#165 read-side + #166 write-side / sockets /
 ;; remaining filestat-readdir leftovers). What's wired:
 ;;
 ;;   * `proc_exit` — `wasi:cli/exit.exit-with-code(u8)` with a
@@ -102,7 +102,7 @@
 ;;     — exported as ENOSYS=52 stubs so wasi-libc embeds that pull
 ;;     these in via the C runtime startup splice cleanly. Programs
 ;;     that actually call socket(2) get a well-defined errno
-;;     (deferred preview2 sockets → cataggar/wabt#178).
+;;     (deferred preview2 sockets → wazig-dev/zabt#178).
 ;;
 ;; Declared preview2 imports the adapter consumes:
 ;;
@@ -139,37 +139,37 @@
 ;;     resources and the three `get-terminal-<n>` getters backing
 ;;     stdio tty-detection in `fd_fdstat_get`. The probe is cached
 ;;     per-fd; the returned handle (if Some) is dropped
-;;     immediately — we only need the boolean (cataggar/wabt#179).
+;;     immediately — we only need the boolean (wazig-dev/zabt#179).
 ;;
 ;; Still ENOSYS / not lifted:
 ;;
 ;;   * `fd_fdstat_set_flags` — **permanent ENOSYS**: preview2 0.2.6
 ;;     has no descriptor-flags mutator and a re-open workaround
 ;;     would lose fd identity. Decided as part of
-;;     cataggar/wabt#179.
+;;     wazig-dev/zabt#179.
 ;;   * `fd_allocate` — **permanent ENOSYS**: preview2 0.2.6 has no
 ;;     `posix_fallocate` analog; `descriptor.set-size` truncates
 ;;     rather than pre-allocating. Decided as part of
-;;     cataggar/wabt#180.
+;;     wazig-dev/zabt#180.
 ;;   * `fd_renumber` — **permanent ENOSYS**: the component-model
 ;;     resource table owns descriptor handle identity; there's no
 ;;     "swap fd-numbers" primitive in preview2. Decided as part
-;;     of cataggar/wabt#180.
+;;     of wazig-dev/zabt#180.
 ;;   * `sock_*` — ENOSYS stubs only; preview2 `wasi:sockets/*`
 ;;     lift not pursued — preview1 v3 has no socket-creation
 ;;     primitives, so the lift would be functionally moot
-;;     (cataggar/wabt#178 closed as won't-implement).
+;;     (wazig-dev/zabt#178 closed as won't-implement).
 ;;   * `poll_oneoff` — exported as ENOSYS=52 stub. wasi-libc and
 ;;     Zig's stdlib reference it as part of standard startup
 ;;     imports (Zig's `std.Io.Threaded` cites it for sleep / I/O
 ;;     readiness), so embeds that pull it in via linker startup
-;;     would otherwise fail at `wabt component new` time with
+;;     would otherwise fail at `zabt component new` time with
 ;;     `MissingRequiredExport`. Programs that actually call
 ;;     `poll_oneoff(2)` get the well-defined ENOSYS errno; a real
 ;;     preview2 lift (CLOCK subscriptions through
 ;;     `wasi:clocks/monotonic-clock.subscribe-{duration,instant}`
 ;;     + `wasi:io/poll.poll`; FD subscriptions through
-;;     `wasi:io/streams.subscribe`) is deferred per cataggar/wabt#208.
+;;     `wasi:io/streams.subscribe`) is deferred per wazig-dev/zabt#208.
 
 (module
   ;; ── func types ────────────────────────────────────────────────
@@ -196,7 +196,7 @@
   (type $fd_datasync_sig      (func (param i32) (result i32)))
 
   ;; preview1 fd_pread / fd_advise / fd_allocate signatures
-  ;; (cataggar/wabt#180). fd_pread shape is identical to fd_pwrite
+  ;; (wazig-dev/zabt#180). fd_pread shape is identical to fd_pwrite
   ;; (fd, iovs, iovs_len, offset, retval_ptr); fd_advise matches
   ;; fd_filestat_set_times (fd, offset, length, advice — last arg
   ;; is preview1 advice byte zero-extended to i32); fd_allocate is
@@ -244,7 +244,7 @@
     (func (param i32 i32 i32 i32 i32 i32 i32) (result i32)))
 
   ;; preview1 sock_* signatures. The current adapter keeps these as
-  ;; ENOSYS=52 stubs (cataggar/wabt#166's "either resolve cleanly
+  ;; ENOSYS=52 stubs (wazig-dev/zabt#166's "either resolve cleanly
   ;; or are explicitly elided" branch); declaring exports lets the
   ;; splicer match wasi-libc's startup imports without
   ;; `error.AdapterMissingPreview1Export`. Programs that actually
@@ -271,7 +271,7 @@
   (type $proc_raise_sig       (func (param i32) (result i32)))
   (type $sched_yield_sig      (func (result i32)))
 
-  ;; preview1 poll_oneoff signature (cataggar/wabt#208).
+  ;; preview1 poll_oneoff signature (wazig-dev/zabt#208).
   ;; poll_oneoff(in_ptr, out_ptr, nsubscriptions, nevents_ptr) -> errno
   ;; Currently implemented as an ENOSYS=52 stub — see $poll_oneoff in
   ;; body.wat for the rationale and follow-up plan (proper preview2
@@ -398,7 +398,7 @@
 
   ;; `descriptor.advise(self, offset: u64, length: u64,
   ;; advice: advice) -> result<_, error-code>` backing preview1
-  ;; `fd_advise` (cataggar/wabt#180). 8-byte ret-area for the
+  ;; `fd_advise` (wazig-dev/zabt#180). 8-byte ret-area for the
   ;; result.
   (type $descriptor_advise_sig
     (func (param i32 i64 i64 i32 i32)))

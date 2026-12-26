@@ -1,11 +1,11 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const options = @import("oci_options.zig");
 const output = @import("oci_output.zig");
 const runtime_mod = @import("oci_runtime.zig");
 
 pub const usage =
-    "Usage: wabt oci inspect REF [options]\n" ++
+    "Usage: zabt oci inspect REF [options]\n" ++
     "\n" ++
     "Inspect a verified registry or OCI layout graph without extracting it.\n" ++
     "Output is stable versioned JSON.\n" ++
@@ -16,12 +16,12 @@ pub const usage =
 
 pub const Options = struct {
     reference_text: []const u8,
-    reference: wabt.oci.Reference,
+    reference: zabt.oci.Reference,
     json: bool = true,
     endpoint: ?options.EndpointOptions,
 };
 
-pub const Error = options.Error || wabt.oci.reference.Error ||
+pub const Error = options.Error || zabt.oci.reference.Error ||
     output.ExecutionError || error{
     MissingReference,
     UnexpectedArgument,
@@ -51,7 +51,7 @@ pub fn parseArgs(args: []const []const u8) Error!Options {
     }
 
     const requested = reference_text orelse return error.MissingReference;
-    const parsed = try wabt.oci.parseReference(requested, .source);
+    const parsed = try zabt.oci.parseReference(requested, .source);
     return .{
         .reference_text = requested,
         .reference = parsed,
@@ -86,7 +86,7 @@ pub fn execute(
             );
         },
         .layout => |reference| {
-            var source = wabt.oci.LayoutSource.init(
+            var source = zabt.oci.LayoutSource.init(
                 runtime.io,
                 runtime.allocator,
                 reference.path,
@@ -117,12 +117,12 @@ fn inspectResolved(
     runtime: *runtime_mod.Runtime,
     original: []const u8,
     canonical: []const u8,
-    source: wabt.oci.Source,
-    root_descriptor: wabt.oci.Descriptor,
+    source: zabt.oci.Source,
+    root_descriptor: zabt.oci.Descriptor,
     root_descriptor_json: ?[]const u8,
     root_bytes: []const u8,
 ) output.ExecutionError!void {
-    var plan = wabt.oci.planGraphInspect(
+    var plan = zabt.oci.planGraphInspect(
         runtime.allocator,
         source,
         .{
@@ -160,7 +160,7 @@ fn inspectResolved(
                     !std.mem.eql(
                         u8,
                         manifest.layers[0].mediaType,
-                        wabt.oci.wasm.media_type_wasm,
+                        zabt.oci.wasm.media_type_wasm,
                     ))
                 {
                     return error.UnsupportedContent;
@@ -168,16 +168,16 @@ fn inspectResolved(
                 var config = source.readVerifiedBlob(
                     runtime.allocator,
                     manifest.config,
-                    wabt.oci.wasm.max_config_bytes,
+                    zabt.oci.wasm.max_config_bytes,
                 ) catch |err| return output.mapExecutionError(err);
                 defer config.deinit();
                 var payload = source.readVerifiedBlob(
                     runtime.allocator,
                     manifest.layers[0],
-                    wabt.oci.wasm.max_payload_bytes,
+                    zabt.oci.wasm.max_payload_bytes,
                 ) catch |err| return output.mapExecutionError(err);
                 defer payload.deinit();
-                var extraction = wabt.oci.classifyDirectWasmManifest(
+                var extraction = zabt.oci.classifyDirectWasmManifest(
                     runtime.allocator,
                     root_descriptor,
                     root_bytes,
@@ -211,27 +211,27 @@ fn inspectResolved(
     });
 }
 
-fn isDirectWasmCandidate(manifest: wabt.oci.Manifest) bool {
+fn isDirectWasmCandidate(manifest: zabt.oci.Manifest) bool {
     if (manifest.artifactType) |artifact_type| {
         if (std.mem.eql(
             u8,
             artifact_type,
-            wabt.oci.wasm.artifact_type_wasm,
+            zabt.oci.wasm.artifact_type_wasm,
         )) return true;
     }
     if (std.mem.eql(
         u8,
         manifest.config.mediaType,
-        wabt.oci.wasm.media_type_wasm_config,
+        zabt.oci.wasm.media_type_wasm_config,
     ) or std.mem.eql(
         u8,
         manifest.config.mediaType,
-        wabt.oci.wasm.media_type_wasm,
+        zabt.oci.wasm.media_type_wasm,
     )) return true;
     return manifest.layers.len == 1 and std.mem.eql(
         u8,
         manifest.layers[0].mediaType,
-        wabt.oci.wasm.media_type_wasm,
+        zabt.oci.wasm.media_type_wasm,
     );
 }
 

@@ -1,7 +1,7 @@
 //! Module-level garbage collection for the WASI preview1 adapter
 //! core wasm.
 //!
-//! `wabt component new --adapt` previously embedded the adapter
+//! `zabt component new --adapt` previously embedded the adapter
 //! verbatim, so every WASI namespace the adapter declares (~25 of
 //! them) leaked through to the wrapping component as a top-level
 //! import — even when the embed only used preview1 stdout. The fix
@@ -1098,9 +1098,9 @@ test "emitLive gives table initializer bytes independent ownership" {
 // ── Test fixtures ───────────────────────────────────────────────────────
 
 fn buildSyntheticAdapter(arena: Allocator) ![]const u8 {
-    // Build a tiny core wasm by hand, mirroring what wabt's binary
+    // Build a tiny core wasm by hand, mirroring what zabt's binary
     // writer would emit. Modules with no body deps can be hand-built;
-    // this keeps the test independent of the wabt writer's behavior.
+    // this keeps the test independent of the zabt writer's behavior.
     var b = std.ArrayListUnmanaged(u8).empty;
     defer b.deinit(arena);
     try b.appendSlice(arena, &.{ 0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00 });

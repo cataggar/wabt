@@ -64,7 +64,7 @@ pub fn plan(
 
 // ── Version-mismatch conflict detection ─────────────────────────────────────
 //
-// `wabt component compose` matches consumer↔provider seams by string
+// `zabt component compose` matches consumer↔provider seams by string
 // equality (see `plan` above), so when consumer and provider were
 // independently built against different patch versions of the same
 // `wasi:*` package (typical: consumer built against `@0.2.6`, provider

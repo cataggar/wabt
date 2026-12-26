@@ -1,5 +1,5 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 pub const Failure = struct {
     kind: Kind,
@@ -15,7 +15,7 @@ pub const Failure = struct {
 ///
 /// Feature names use CLI-style kebab case. A leading `-` disables a feature;
 /// `all` and `-all` set every feature at once.
-pub fn apply(set: *wabt.Feature.Set, selectors: []const u8) ?Failure {
+pub fn apply(set: *zabt.Feature.Set, selectors: []const u8) ?Failure {
     var parts = std.mem.splitScalar(u8, selectors, ',');
     while (parts.next()) |selector| {
         if (selector.len == 0)
@@ -48,14 +48,14 @@ pub fn reportFailure(failure: Failure) void {
     }
 }
 
-fn setAll(set: *wabt.Feature.Set, enabled: bool) void {
-    inline for (@typeInfo(wabt.Feature.Set).@"struct".field_names) |field_name| {
+fn setAll(set: *zabt.Feature.Set, enabled: bool) void {
+    inline for (@typeInfo(zabt.Feature.Set).@"struct".field_names) |field_name| {
         @field(set, field_name) = enabled;
     }
 }
 
-fn setNamed(set: *wabt.Feature.Set, name: []const u8, enabled: bool) bool {
-    inline for (@typeInfo(wabt.Feature.Set).@"struct".field_names) |field_name| {
+fn setNamed(set: *zabt.Feature.Set, name: []const u8, enabled: bool) bool {
+    inline for (@typeInfo(zabt.Feature.Set).@"struct".field_names) |field_name| {
         if (cliNameEql(name, field_name)) {
             @field(set, field_name) = enabled;
             return true;
@@ -74,7 +74,7 @@ fn cliNameEql(cli_name: []const u8, field_name: []const u8) bool {
 }
 
 test "feature selectors use kebab case and preserve order" {
-    var features = wabt.Feature.Set{};
+    var features = zabt.Feature.Set{};
     try std.testing.expectEqual(
         @as(?Failure, null),
         apply(&features, "-all,simd,wide-arithmetic,-simd"),
@@ -85,7 +85,7 @@ test "feature selectors use kebab case and preserve order" {
 }
 
 test "feature selectors allow duplicates and last selector wins" {
-    var features = wabt.Feature.Set{};
+    var features = zabt.Feature.Set{};
     try std.testing.expectEqual(
         @as(?Failure, null),
         apply(&features, "-gc,gc,-gc"),
@@ -93,13 +93,13 @@ test "feature selectors allow duplicates and last selector wins" {
     try std.testing.expect(!features.gc);
 
     try std.testing.expectEqual(@as(?Failure, null), apply(&features, "all,-all"));
-    inline for (@typeInfo(wabt.Feature.Set).@"struct".field_names) |field_name| {
+    inline for (@typeInfo(zabt.Feature.Set).@"struct".field_names) |field_name| {
         try std.testing.expect(!@field(features, field_name));
     }
 }
 
 test "feature selectors reject unknown and empty tokens" {
-    var features = wabt.Feature.Set{};
+    var features = zabt.Feature.Set{};
     const unknown = apply(&features, "simd,no-such-feature").?;
     try std.testing.expectEqual(Failure.Kind.unknown, unknown.kind);
     try std.testing.expectEqualStrings("no-such-feature", unknown.selector);

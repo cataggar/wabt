@@ -1,10 +1,10 @@
-//! `wabt component embed` — embed a `component-type` custom section
+//! `zabt component embed` — embed a `component-type` custom section
 //! into a core wasm so it can be wrapped into a component.
 //!
 //! Drop-in replacement for the subset of `wasm-tools component embed`
 //! exercised by `cataggar/wamr/build.zig`:
 //!
-//!   wabt component embed [-w <world>] [-o <out>] <wit-path> <core.wasm>
+//!   zabt component embed [-w <world>] [-o <out>] <wit-path> <core.wasm>
 //!
 //! `<wit-path>` is one of:
 //!
@@ -23,13 +23,13 @@
 //! name are dropped first to avoid duplicates.
 
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 pub const usage =
-    \\Usage: wabt component embed [options] <wit-path> <core.wasm>
+    \\Usage: zabt component embed [options] <wit-path> <core.wasm>
     \\
     \\Embed a `component-type` custom section into a core wasm so that
-    \\`wabt component new` (or `wasm-tools component new`) can wrap it
+    \\`zabt component new` (or `wasm-tools component new`) can wrap it
     \\into a component.
     \\
     \\<wit-path> is a `.wit` file or a directory of `.wit` files.
@@ -74,11 +74,11 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
             }
             output_file = sub_args[i];
         } else if (std.mem.startsWith(u8, arg, "-")) {
-            std.debug.print("error: unknown option '{s}'. Use `wabt component embed help`.\n", .{arg});
+            std.debug.print("error: unknown option '{s}'. Use `zabt component embed help`.\n", .{arg});
             std.process.exit(1);
         } else {
             if (pos_count >= positionals.len) {
-                std.debug.print("error: unexpected positional argument '{s}'. Use `wabt component embed help`.\n", .{arg});
+                std.debug.print("error: unexpected positional argument '{s}'. Use `zabt component embed help`.\n", .{arg});
                 std.process.exit(1);
             }
             positionals[pos_count] = arg;
@@ -87,7 +87,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     if (pos_count < 2) {
-        std.debug.print("error: component embed requires <wit-path> and <core.wasm>. Use `wabt component embed help`.\n", .{});
+        std.debug.print("error: component embed requires <wit-path> and <core.wasm>. Use `zabt component embed help`.\n", .{});
         std.process.exit(1);
     }
 
@@ -98,15 +98,15 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     defer arena.deinit();
     const ar = arena.allocator();
 
-    const resolver = wabt.component.wit.resolver.parseLayout(ar, init.io, wit_path) catch |err| {
+    const resolver = zabt.component.wit.resolver.parseLayout(ar, init.io, wit_path) catch |err| {
         std.debug.print("error: parsing WIT layout '{s}': {s}\n", .{ wit_path, @errorName(err) });
         std.process.exit(1);
     };
 
     const world_name = world_arg orelse resolveSoleWorld(ar, resolver.main, wit_path);
 
-    var ediag: wabt.component.wit.metadata_encode.EncodeDiagnostic = .{};
-    const ct_payload = wabt.component.wit.metadata_encode.encodeWorldFromResolverWithDiag(alloc, resolver, world_name, &ediag) catch |err| {
+    var ediag: zabt.component.wit.metadata_encode.EncodeDiagnostic = .{};
+    const ct_payload = zabt.component.wit.metadata_encode.encodeWorldFromResolverWithDiag(alloc, resolver, world_name, &ediag) catch |err| {
         if (err == error.UnknownInterface) {
             std.debug.print("error: encoding world '{s}': unknown interface '{s}'\n", .{ world_name, ediag.interface orelse "?" });
             if (ediag.referenced_by) |r| std.debug.print("        referenced by {s}\n", .{r});
@@ -122,7 +122,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
         init.io,
         core_path,
         alloc,
-        std.Io.Limit.limited(wabt.max_input_file_size),
+        std.Io.Limit.limited(zabt.max_input_file_size),
     ) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ core_path, err });
         std.process.exit(1);
@@ -135,7 +135,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     };
     defer alloc.free(section_name);
 
-    const embedded = wabt.component.wit.embed.embedCustomSection(alloc, core_bytes, section_name, ct_payload) catch |err| {
+    const embedded = zabt.component.wit.embed.embedCustomSection(alloc, core_bytes, section_name, ct_payload) catch |err| {
         std.debug.print("error: embedding custom section: {s}\n", .{@errorName(err)});
         std.process.exit(1);
     };
@@ -167,12 +167,12 @@ fn writeStdout(io: std.Io, text: []const u8) void {
 /// Exits with an informative error if zero or multiple worlds exist.
 fn resolveSoleWorld(
     ar: std.mem.Allocator,
-    doc: wabt.component.wit.ast.Document,
+    doc: zabt.component.wit.ast.Document,
     wit_path: []const u8,
 ) []const u8 {
-    if (wabt.component.wit.embed.autoselectWorld(doc)) |name| return name;
+    if (zabt.component.wit.embed.autoselectWorld(doc)) |name| return name;
 
-    const names = wabt.component.wit.embed.worldNames(ar, doc) catch &.{};
+    const names = zabt.component.wit.embed.worldNames(ar, doc) catch &.{};
     if (names.len == 0) {
         std.debug.print(
             "error: no world found in WIT '{s}'. Define a `world` or pass --world <name>.\n",
@@ -208,7 +208,7 @@ test "embed end-to-end with adder world" {
         \\    export add;
         \\}
     ;
-    const ct = try wabt.component.wit.metadata_encode.encodeWorldFromSource(
+    const ct = try zabt.component.wit.metadata_encode.encodeWorldFromSource(
         testing.allocator,
         wit_source,
         "adder",
@@ -219,7 +219,7 @@ test "embed end-to-end with adder world" {
         0x00, 0x61, 0x73, 0x6d,
         0x01, 0x00, 0x00, 0x00,
     };
-    const out = try wabt.component.wit.embed.embedCustomSection(testing.allocator, &core, "component-type:adder", ct);
+    const out = try zabt.component.wit.embed.embedCustomSection(testing.allocator, &core, "component-type:adder", ct);
     defer testing.allocator.free(out);
 
     // Should be: preamble (8) + custom section (1 id + LEB size + name LEB + name (20) + ct).

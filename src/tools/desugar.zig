@@ -1,8 +1,8 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 pub const usage =
-    \\Usage: wabt text desugar [options] <file.wat>
+    \\Usage: zabt text desugar [options] <file.wat>
     \\
     \\Parse and re-emit WebAssembly text format (removes syntactic sugar).
     \\
@@ -13,9 +13,9 @@ pub const usage =
 
 /// Parse WAT source and write it back (identity transform / desugaring).
 pub fn desugar(allocator: std.mem.Allocator, wat_source: []const u8) ![]u8 {
-    var module = try wabt.text.Parser.parseModule(allocator, wat_source);
+    var module = try zabt.text.Parser.parseModule(allocator, wat_source);
     defer module.deinit();
-    return wabt.text.Writer.writeModule(allocator, &module);
+    return zabt.text.Writer.writeModule(allocator, &module);
 }
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
@@ -44,11 +44,11 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const in_path = input_file orelse {
-        std.debug.print("error: no input file. Use `wabt text desugar help` for usage.\n", .{});
+        std.debug.print("error: no input file. Use `zabt text desugar help` for usage.\n", .{});
         std.process.exit(1);
     };
 
-    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(wabt.max_input_file_size)) catch |err| {
+    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(zabt.max_input_file_size)) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
     };

@@ -1,8 +1,8 @@
 # OCI artifacts
 
-WABT provides six transport commands for validated WebAssembly artifacts:
+Zabt provides six transport commands for validated WebAssembly artifacts:
 `push`, `pull`, `copy`, `inspect`, `resolve`, and `list-tags`. They operate on
-OCI Distribution registries and OCI image layouts. WABT does not execute
+OCI Distribution registries and OCI image layouts. Zabt does not execute
 WebAssembly.
 
 This is a bounded transport feature, not a production-readiness claim. It does
@@ -56,21 +56,21 @@ reference when repeatability matters.
 
 ## Packaging profiles and interoperability
 
-`wabt oci push` supports two profiles:
+`zabt oci push` supports two profiles:
 
 | `--format` | Shape | Intended interoperability |
 | --- | --- | --- |
 | `wasm-v0` (default) | oci-wasm v0 config, one `application/wasm` layer | Compatible with the pinned wkg/oci-wasm qualification |
 | `oci` | OCI 1.1 manifest, `artifactType: application/wasm`, canonical empty JSON config, one `application/wasm` layer | Generic ORAS-compatible OCI artifact |
 
-For Wasm-v0, WABT validates the payload and writes `architecture: wasm`,
+For Wasm-v0, Zabt validates the payload and writes `architecture: wasm`,
 `os: wasip1` for a core module or `os: wasip2` for a component,
 `layerDigests`, and bounded component imports/exports metadata. `--author`
 belongs only to this profile.
 
 The generic OCI profile is ORAS-compatible and intentionally not automatically
 wkg-compatible. The pinned wkg version requires the Wasm-v0 config profile and
-is expected to reject WABT's generic output. WABT also accepts the documented
+is expected to reject Zabt's generic output. Zabt also accepts the documented
 ORAS OCI 1.0 single-Wasm shape for reads, but does not produce OCI 1.0.
 
 The external qualification workflow pins ORAS v1.3.4, wasm-pkg-tools revision
@@ -94,12 +94,12 @@ respect to these external producers.
 
 ## Commands
 
-Run `wabt help oci` or `wabt help oci VERB` for the installed syntax.
+Run `zabt help oci` or `zabt help oci VERB` for the installed syntax.
 
 ### Push
 
 ```console
-$ wabt oci push registry.example/team/echo:v1 component.wasm \
+$ zabt oci push registry.example/team/echo:v1 component.wasm \
     --format wasm-v0 \
     --author example \
     --created 2026-09-19T14:44:44Z
@@ -115,7 +115,7 @@ reproducible; without it, the current UTC second is used.
 Generic ORAS-compatible publication:
 
 ```console
-$ wabt oci push registry.example/team/echo:generic component.wasm \
+$ zabt oci push registry.example/team/echo:generic component.wasm \
     --format oci \
     --created 2026-09-19T14:44:44Z
 ```
@@ -126,7 +126,7 @@ A manifest digest is not the payload digest.
 ### Resolve
 
 ```console
-$ wabt oci resolve registry.example/team/echo:v1
+$ zabt oci resolve registry.example/team/echo:v1
 registry.example/team/echo@sha256:...
 ```
 
@@ -138,7 +138,7 @@ is not resolved again. Layout references resolve to
 ### Inspect
 
 ```console
-$ wabt oci inspect registry.example/team/echo@sha256:...
+$ zabt oci inspect registry.example/team/echo@sha256:...
 ```
 
 `inspect` emits versioned JSON describing the verified root, recognized
@@ -149,11 +149,11 @@ indexes; no host platform is selected.
 ### Pull
 
 ```console
-$ wabt oci pull registry.example/team/echo@sha256:... \
+$ zabt oci pull registry.example/team/echo@sha256:... \
     -o ./downloaded-component.wasm
 ```
 
-An explicit output file is always required. WABT accepts one supported direct
+An explicit output file is always required. Zabt accepts one supported direct
 Wasm manifest with exactly one raw `application/wasm` layer. Layer title
 annotations never choose a filesystem path. Tar-labeled content is rejected
 and never unpacked.
@@ -169,10 +169,10 @@ leave no partial final output.
 All four pairings use one complete bounded graph plan:
 
 ```console
-$ wabt oci copy registry.example/team/echo:v1 oci:./echo-layout
-$ wabt oci copy oci:./echo-layout registry.example/team/echo:copied
-$ wabt oci copy oci:./echo-layout oci:./echo-layout-copy
-$ wabt oci copy registry.example/team/echo:v1 \
+$ zabt oci copy registry.example/team/echo:v1 oci:./echo-layout
+$ zabt oci copy oci:./echo-layout registry.example/team/echo:copied
+$ zabt oci copy oci:./echo-layout oci:./echo-layout-copy
+$ zabt oci copy registry.example/team/echo:v1 \
     registry.example/other/echo:copied
 ```
 
@@ -186,14 +186,14 @@ failure for registry garbage collection.
 Source and destination registry endpoints are independent. Each has its own
 credential policy, CA file, deadline, loopback HTTP opt-in, client, and token
 cache. Copy options are correspondingly prefixed with `--source-` and
-`--destination-`. If both endpoints request a standard-input secret, WABT
+`--destination-`. If both endpoints request a standard-input secret, Zabt
 reads the source line first and the destination line second. Registry options
 are invalid for an `oci:` side.
 
 ### List tags
 
 ```console
-$ wabt oci list-tags registry.example/team/echo
+$ zabt oci list-tags registry.example/team/echo
 ```
 
 `list-tags` emits stable versioned JSON with deduplicated lexical ordering. It
@@ -208,12 +208,12 @@ Descriptor objects have exactly `mediaType`, `digest`, and `size`.
 
 | Command | Schema | Version 1 fields |
 | --- | --- | --- |
-| `resolve --json` | `wabt.oci.resolve` | `originalReference`, `reference`, `rootKind`, `rootMediaType`, `rootDigest`, `rootSize`, nullable `manifestMediaType`, `manifestDigest`, `manifestSize` |
-| `inspect` | `wabt.oci.inspect` | `originalReference`, `reference`, `root`, `documentKind`, nullable `artifactType`, `subject`, `manifest`, `profile`, `config`, `payload`, and `graph` (`documents`, `descriptors`, `totalSize`) |
-| `list-tags` | `wabt.oci.list-tags` | `repository`, `tags` |
-| `pull --json` | `wabt.oci.pull` | `originalReference`, `reference`, `root`, `manifest`, `config`, `payload`, `profile`, `output`, `size` |
-| `push --json` | `wabt.oci.push` | `originalReference`, `reference`, `profile`, `created`, `createdSource`, `root`, `manifest`, `config`, `payload` |
-| `copy --json` | `wabt.oci.copy` | `sourceReference`, `sourceRootReference`, `destinationReference`, `destinationRootReference`, `root`, nullable `manifest`, `config`, `payload`, and `transferred`, `reused`, `mounted` |
+| `resolve --json` | `zabt.oci.resolve` | `originalReference`, `reference`, `rootKind`, `rootMediaType`, `rootDigest`, `rootSize`, nullable `manifestMediaType`, `manifestDigest`, `manifestSize` |
+| `inspect` | `zabt.oci.inspect` | `originalReference`, `reference`, `root`, `documentKind`, nullable `artifactType`, `subject`, `manifest`, `profile`, `config`, `payload`, and `graph` (`documents`, `descriptors`, `totalSize`) |
+| `list-tags` | `zabt.oci.list-tags` | `repository`, `tags` |
+| `pull --json` | `zabt.oci.pull` | `originalReference`, `reference`, `root`, `manifest`, `config`, `payload`, `profile`, `output`, `size` |
+| `push --json` | `zabt.oci.push` | `originalReference`, `reference`, `profile`, `created`, `createdSource`, `root`, `manifest`, `config`, `payload` |
+| `copy --json` | `zabt.oci.copy` | `sourceReference`, `sourceRootReference`, `destinationReference`, `destinationRootReference`, `root`, nullable `manifest`, `config`, `payload`, and `transferred`, `reused`, `mounted` |
 
 Consumers should select by `schema` and `schemaVersion`, tolerate JSON object
 field ordering, and treat nullable fields as meaningful. `root` and
@@ -266,9 +266,9 @@ tokens, helper output, response bodies, or signed URL queries.
 | `operation deadline exceeded` | Increase the bounded deadline only after checking registry/network health. |
 | `registry upload or publication could not be confirmed` | Resolve the destination tag and immutable digest before retrying; an unreferenced upload may remain. |
 | `output exists or cannot be replaced safely` | Choose a new file, or use `--force` only for an intended regular-file replacement. |
-| `OCI operation limit exceeded` | Reduce graph/metadata/payload size; WABT does not silently skip excess content. |
+| `OCI operation limit exceeded` | Reduce graph/metadata/payload size; Zabt does not silently skip excess content. |
 
-For interoperability failures, record actual `wabt version`, ORAS/wkg version
+For interoperability failures, record actual `zabt version`, ORAS/wkg version
 text, binary/archive hashes, the root/config/payload digests, and the error
 class. Do not record credentials or private registry output.
 
@@ -329,7 +329,7 @@ secret: do not print it, put it in the run sheet, or persist it after login. Do
 not substitute a long-lived service-principal secret for this walkthrough.
 
 Record the source hash, then push. A fresh exposed token is piped directly to
-each WABT command:
+each Zabt command:
 
 ```bash
 SOURCE="./component.wasm"
@@ -338,10 +338,10 @@ sha256sum "$SOURCE"
 
 IMMUTABLE="$(
   acr_token |
-    wabt oci push "$TAG_REF" "$SOURCE" \
+    zabt oci push "$TAG_REF" "$SOURCE" \
       --format wasm-v0 \
       --created "$CREATED" \
-      --author wabt-acr-operator \
+      --author zabt-acr-operator \
       --username "$ACR_TOKEN_USER" \
       --password-stdin
 )"
@@ -354,7 +354,7 @@ Resolve the mutable tag and require the same immutable reference:
 ```bash
 RESOLVED="$(
   acr_token |
-    wabt oci resolve "$TAG_REF" \
+    zabt oci resolve "$TAG_REF" \
       --username "$ACR_TOKEN_USER" \
       --password-stdin
 )"
@@ -365,13 +365,13 @@ Inspect and pull **by digest**, never by the mutable tag:
 
 ```bash
 acr_token |
-  wabt oci inspect "$IMMUTABLE" --json \
+  zabt oci inspect "$IMMUTABLE" --json \
     --username "$ACR_TOKEN_USER" \
     --password-stdin \
     > "$RUN_DIR/inspect.json"
 
 acr_token |
-  wabt oci pull "$IMMUTABLE" \
+  zabt oci pull "$IMMUTABLE" \
     -o "$RUN_DIR/pulled-component.wasm" \
     --username "$ACR_TOKEN_USER" \
     --password-stdin
@@ -387,7 +387,7 @@ tag:
 ```bash
 COPIED_ROOT="$(
   acr_token |
-    wabt oci copy "$IMMUTABLE" "oci:$RUN_DIR/layout" \
+    zabt oci copy "$IMMUTABLE" "oci:$RUN_DIR/layout" \
       --source-username "$ACR_TOKEN_USER" \
       --source-password-stdin
 )"
@@ -395,7 +395,7 @@ test "$COPIED_ROOT" = "$ROOT_DIGEST"
 
 COPIED_ROOT="$(
   acr_token |
-    wabt oci copy "oci:$RUN_DIR/layout" "$COPY_REF" \
+    zabt oci copy "oci:$RUN_DIR/layout" "$COPY_REF" \
       --destination-username "$ACR_TOKEN_USER" \
       --destination-password-stdin
 )"
@@ -403,14 +403,14 @@ test "$COPIED_ROOT" = "$ROOT_DIGEST"
 
 COPY_RESOLVED="$(
   acr_token |
-    wabt oci resolve "$COPY_REF" \
+    zabt oci resolve "$COPY_REF" \
       --username "$ACR_TOKEN_USER" \
       --password-stdin
 )"
 test "$COPY_RESOLVED" = "$IMMUTABLE"
 
 acr_token |
-  wabt oci pull "$COPY_RESOLVED" \
+  zabt oci pull "$COPY_RESOLVED" \
     -o "$RUN_DIR/copied-component.wasm" \
     --username "$ACR_TOKEN_USER" \
     --password-stdin
@@ -428,7 +428,7 @@ Do not weaken TLS or print HTTP debug headers to diagnose these cases.
 Create a redacted run sheet containing only:
 
 - UTC time;
-- `wabt version` and the WABT binary SHA-256;
+- `zabt version` and the Zabt binary SHA-256;
 - `az version --query '"azure-cli"' -o tsv`;
 - optional ORAS/wkg/runtime version strings and binary hashes;
 - input/output SHA-256;
@@ -450,7 +450,7 @@ rm -rf "$RUN_DIR"
 unset LOGIN_SERVER TAG_REF COPY_REF IMMUTABLE RESOLVED COPY_RESOLVED ROOT_DIGEST
 ```
 
-WABT has no deletion command. Remove disposable ACR tags only through the
+Zabt has no deletion command. Remove disposable ACR tags only through the
 operator's approved ACR/ORAS retention or deletion procedure, then clear the
 Azure CLI session as required by local policy.
 
@@ -474,13 +474,13 @@ support, signature verification, or production readiness.
 ## Releases, notices, SBOMs, signatures, and attestations
 
 Source packages contain `docs/`, `LICENSE`, `LICENSES/`,
-`THIRD_PARTY_NOTICES.md`, and `SOURCE_PROVENANCE.md`. Binary archives and
-wheels carry the user/authentication guides and the same license/provenance
+`THIRD_PARTY_NOTICES.md`, and `SOURCE_PROVENANCE.md`. Binary archives
+carry the user/authentication guides and the same license/provenance
 notices. Release SBOMs describe shipped binaries; ORAS, wkg, oci-wasm, and the
 disposable registry remain external qualification producers rather than
 linked runtime dependencies.
 
 Release archives have minisign sidecars and build-provenance attestations.
-Those release mechanisms are separate from OCI transport. WABT transport does
+Those release mechanisms are separate from OCI transport. Zabt transport does
 not verify signatures or attestations, discover referrers, or infer trust from
 a successful digest-preserving copy.

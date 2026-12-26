@@ -27,7 +27,7 @@
 //! ```
 //!
 //! MVP scope — sufficient for all three wamr fixtures (`zig-adder`,
-//! `zig-calculator-cmd`, `mixed-zig-rust-calc`) plus the wabt-built
+//! `zig-calculator-cmd`, `mixed-zig-rust-calc`) plus the zabt-built
 //! `wasi-preview1` adapter world (`cataggar/wamr#453`):
 //!
 //!   * Worlds with `export <iface>;` (in-package) and
@@ -1610,7 +1610,7 @@ const BodyBuilder = struct {
     /// `.name` arm and emits `handleSlot(idx, .own)` instead of the
     /// bare type-idx alias. Non-resource named types (aliases,
     /// records, variants, enums, flags) fall through to the plain
-    /// `name_map.get(n)` path. Tracked under cataggar/wabt#182.
+    /// `name_map.get(n)` path. Tracked under wazig-dev/zabt#182.
     resource_names: std.StringHashMapUnmanaged(void) = .empty,
 
     fn lowerType(self: *BodyBuilder, t: ast.Type) EncodeError!ctypes.ValType {
@@ -3086,10 +3086,10 @@ test "metadata_encode: use clause from qualified versioned source ref" {
     // pin for the bug discovered while wiring Phase 1.c.3a
     // (preview1.wit declaring `wasi:cli/stdout` + `wasi:cli/stderr`).
     const source =
-        \\package wabt:demo@0.0.0;
+        \\package zabt:demo@0.0.0;
         \\interface streams { resource output-stream { } }
         \\interface stdout {
-        \\    use wabt:demo/streams@0.0.0.{output-stream};
+        \\    use zabt:demo/streams@0.0.0.{output-stream};
         \\    get-stdout: func() -> own<output-stream>;
         \\}
         \\world cmd { import streams; import stdout; }
@@ -3110,7 +3110,7 @@ test "metadata_encode: use clause from qualified versioned source ref" {
 }
 
 test "metadata_encode #234: cross-iface use of a type alias exports it from the source iface" {
-    // Regression for cataggar/wabt#234. When interface `timer` does
+    // Regression for wazig-dev/zabt#234. When interface `timer` does
     // `use clock.{duration}` where `clock` defines `type duration =
     // u64`, the world body emits an `alias instance-export ...
     // "duration"` against `clock`'s instance. That alias dangles
@@ -3119,13 +3119,13 @@ test "metadata_encode #234: cross-iface use of a type alias exports it from the 
     // emitted no export, producing `instance N has no export named
     // 'duration'` at validation time.
     const source =
-        \\package wabt:demo@0.0.0;
+        \\package zabt:demo@0.0.0;
         \\interface clock {
         \\    type duration = u64;
         \\    now: func() -> duration;
         \\}
         \\interface timer {
-        \\    use wabt:demo/clock@0.0.0.{duration};
+        \\    use zabt:demo/clock@0.0.0.{duration};
         \\    set: func(d: duration);
         \\}
         \\world w { import clock; import timer; }

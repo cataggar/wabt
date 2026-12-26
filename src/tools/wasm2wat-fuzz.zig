@@ -1,15 +1,15 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 /// Convert WebAssembly binary bytes to text format (fuzz-friendly wrapper).
 pub fn fuzzWasm2Wat(allocator: std.mem.Allocator, wasm_bytes: []const u8) ![]u8 {
-    var module = try wabt.binary.reader.readModule(allocator, wasm_bytes);
+    var module = try zabt.binary.reader.readModule(allocator, wasm_bytes);
     defer module.deinit();
-    return wabt.text.Writer.writeModule(allocator, &module);
+    return zabt.text.Writer.writeModule(allocator, &module);
 }
 
 pub fn main() void {
-    std.debug.print("wasm2wat-fuzz {s} fuzz target for wasm to wat conversion\n", .{wabt.version});
+    std.debug.print("wasm2wat-fuzz {s} fuzz target for wasm to wat conversion\n", .{zabt.version});
 }
 
 test "empty module fuzz target works" {

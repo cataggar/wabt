@@ -1,9 +1,9 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const feature_options = @import("features.zig");
 
 pub const usage =
-    \\Usage: wabt text parse [options] <file.wat>
+    \\Usage: zabt text parse [options] <file.wat>
     \\
     \\Translate WebAssembly text format to a wasm binary.
     \\
@@ -28,7 +28,7 @@ pub fn convert(allocator: std.mem.Allocator, wat_source: []const u8) ![]u8 {
 pub fn convertWithOptions(
     allocator: std.mem.Allocator,
     wat_source: []const u8,
-    options: wabt.Validator.Options,
+    options: zabt.Validator.Options,
 ) ![]u8 {
     return convertDiagWithOptions(allocator, wat_source, null, options);
 }
@@ -37,7 +37,7 @@ pub fn convertWithOptions(
 pub fn convertDiag(
     allocator: std.mem.Allocator,
     wat_source: []const u8,
-    diagnostic: ?*?wabt.text.Parser.Diagnostic,
+    diagnostic: ?*?zabt.text.Parser.Diagnostic,
 ) ![]u8 {
     return convertDiagWithOptions(allocator, wat_source, diagnostic, .{});
 }
@@ -45,15 +45,15 @@ pub fn convertDiag(
 pub fn convertDiagWithOptions(
     allocator: std.mem.Allocator,
     wat_source: []const u8,
-    diagnostic: ?*?wabt.text.Parser.Diagnostic,
-    options: wabt.Validator.Options,
+    diagnostic: ?*?zabt.text.Parser.Diagnostic,
+    options: zabt.Validator.Options,
 ) ![]u8 {
-    var module = try wabt.text.Parser.parseModuleDiag(allocator, wat_source, diagnostic);
+    var module = try zabt.text.Parser.parseModuleDiag(allocator, wat_source, diagnostic);
     defer module.deinit();
 
-    try wabt.Validator.validate(&module, options);
+    try zabt.Validator.validate(&module, options);
 
-    return wabt.binary.writer.writeModule(allocator, &module);
+    return zabt.binary.writer.writeModule(allocator, &module);
 }
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
@@ -65,7 +65,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
 
     var input_file: ?[]const u8 = null;
     var output_file: ?[]const u8 = null;
-    var validator_options: wabt.Validator.Options = .{};
+    var validator_options: zabt.Validator.Options = .{};
 
     var i: usize = 0;
     while (i < sub_args.len) : (i += 1) {
@@ -102,17 +102,17 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const in_path = input_file orelse {
-        std.debug.print("error: no input file. Use `wabt text parse help` for usage.\n", .{});
+        std.debug.print("error: no input file. Use `zabt text parse help` for usage.\n", .{});
         std.process.exit(1);
     };
 
-    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(wabt.max_input_file_size)) catch |err| {
+    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(zabt.max_input_file_size)) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
     };
     defer alloc.free(source);
 
-    var diagnostic: ?wabt.text.Parser.Diagnostic = null;
+    var diagnostic: ?zabt.text.Parser.Diagnostic = null;
     const wasm = convertDiagWithOptions(alloc, source, &diagnostic, validator_options) catch |err| {
         std.debug.print("error: {any}\n", .{err});
         if (diagnostic) |d| {
@@ -148,7 +148,7 @@ fn writeStdout(io: std.Io, text: []const u8) void {
 test "convert empty module" {
     const wasm = try convert(std.testing.allocator, "(module)");
     defer std.testing.allocator.free(wasm);
-    try std.testing.expectEqualSlices(u8, &wabt.binary.reader.magic, wasm[0..4]);
+    try std.testing.expectEqualSlices(u8, &zabt.binary.reader.magic, wasm[0..4]);
 }
 
 test "convert module round-trips through binary" {
@@ -156,7 +156,7 @@ test "convert module round-trips through binary" {
     const wasm = try convert(std.testing.allocator, source);
     defer std.testing.allocator.free(wasm);
     try std.testing.expect(wasm.len >= 8);
-    try std.testing.expectEqualSlices(u8, &wabt.binary.reader.magic, wasm[0..4]);
+    try std.testing.expectEqualSlices(u8, &zabt.binary.reader.magic, wasm[0..4]);
     try std.testing.expectEqual(@as(u32, 1), std.mem.readInt(u32, wasm[4..8], .little));
 }
 

@@ -1,11 +1,11 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const copy_cmd = @import("oci_copy.zig");
 const output = @import("oci_output.zig");
 const push_cmd = @import("oci_push.zig");
 const runtime_mod = @import("oci_runtime.zig");
 
-const http = wabt.oci.registry_http;
+const http = zabt.oci.registry_http;
 
 const Capture = struct {
     stdout_buffer: [64 * 1024]u8 = undefined,
@@ -119,10 +119,10 @@ const RecordingDestination = struct {
         finished,
         failed,
     } = .initial,
-    config_outcome: wabt.oci.transport.DescriptorResult = .transferred,
-    layer_outcome: wabt.oci.transport.DescriptorResult = .transferred,
-    document_outcome: wabt.oci.transport.DescriptorResult = .transferred,
-    root_outcome: wabt.oci.transport.DescriptorResult = .transferred,
+    config_outcome: zabt.oci.transport.DescriptorResult = .transferred,
+    layer_outcome: zabt.oci.transport.DescriptorResult = .transferred,
+    document_outcome: zabt.oci.transport.DescriptorResult = .transferred,
+    root_outcome: zabt.oci.transport.DescriptorResult = .transferred,
     dependency_calls: usize = 0,
     fail_dependency_at: ?usize = null,
     fail_stage: bool = false,
@@ -161,16 +161,16 @@ const RecordingDestination = struct {
         self.capture_count = 0;
     }
 
-    pub fn asTransport(self: *RecordingDestination) wabt.oci.Destination {
-        return wabt.oci.Destination.init(self);
+    pub fn asTransport(self: *RecordingDestination) zabt.oci.Destination {
+        return zabt.oci.Destination.init(self);
     }
 
     pub fn deinit(_: *RecordingDestination) void {}
 
     pub fn prepareRoot(
         self: *RecordingDestination,
-        _: wabt.oci.Descriptor,
-        selection: ?wabt.oci.Selection,
+        _: zabt.oci.Descriptor,
+        selection: ?zabt.oci.Selection,
     ) !void {
         if (self.phase != .initial) return error.DestinationStateConflict;
         const selected = selection orelse return error.TagRequired;
@@ -183,8 +183,8 @@ const RecordingDestination = struct {
 
     pub fn ensureDescriptor(
         self: *RecordingDestination,
-        transfer: wabt.oci.transport.DescriptorTransfer,
-    ) !wabt.oci.transport.DescriptorResult {
+        transfer: zabt.oci.transport.DescriptorTransfer,
+    ) !zabt.oci.transport.DescriptorResult {
         if (self.phase != .prepared) return error.DestinationStateConflict;
         if (self.fail_dependency_at == self.dependency_calls) {
             self.phase = .failed;
@@ -199,8 +199,8 @@ const RecordingDestination = struct {
 
     pub fn stageRoot(
         self: *RecordingDestination,
-        publication: wabt.oci.transport.RootPublication,
-    ) !wabt.oci.transport.DescriptorResult {
+        publication: zabt.oci.transport.RootPublication,
+    ) !zabt.oci.transport.DescriptorResult {
         if (self.phase != .prepared) return error.DestinationStateConflict;
         if (self.fail_stage) {
             self.phase = .failed;
@@ -213,9 +213,9 @@ const RecordingDestination = struct {
 
     pub fn commitRoot(
         self: *RecordingDestination,
-        _: wabt.oci.transport.RootPublication,
-        _: ?wabt.oci.Selection,
-    ) !wabt.oci.transport.CommitResult {
+        _: zabt.oci.transport.RootPublication,
+        _: ?zabt.oci.Selection,
+    ) !zabt.oci.transport.CommitResult {
         if (self.phase != .staged) return error.DestinationStateConflict;
         if (self.fail_commit) {
             self.phase = .failed;
@@ -238,7 +238,7 @@ const RecordingDestination = struct {
 
     fn captureTransfer(
         self: *RecordingDestination,
-        transfer: wabt.oci.transport.DescriptorTransfer,
+        transfer: zabt.oci.transport.DescriptorTransfer,
     ) !void {
         switch (transfer.data) {
             .exact_metadata => |bytes| try self.capture(transfer.descriptor, bytes),
@@ -272,12 +272,12 @@ const RecordingDestination = struct {
 
     fn capture(
         self: *RecordingDestination,
-        descriptor: wabt.oci.Descriptor,
+        descriptor: zabt.oci.Descriptor,
         bytes: []const u8,
     ) !void {
         if (self.capture_count == self.captures.len) return error.TooManyCaptures;
-        const digest = try wabt.oci.Digest.parse(descriptor.digest);
-        try wabt.oci.content.verifyBytes(digest, descriptor.size, bytes);
+        const digest = try zabt.oci.Digest.parse(descriptor.digest);
+        try zabt.oci.content.verifyBytes(digest, descriptor.size, bytes);
         const media_type = try self.allocator.dupe(u8, descriptor.mediaType);
         errdefer self.allocator.free(media_type);
         const digest_text = try self.allocator.dupe(u8, descriptor.digest);
@@ -317,8 +317,8 @@ const DestinationFactory = struct {
         context: ?*anyopaque,
         _: std.Io,
         _: std.mem.Allocator,
-        _: wabt.oci.RegistryReference,
-        destination_options: wabt.oci.RegistryDestinationOptions,
+        _: zabt.oci.RegistryReference,
+        destination_options: zabt.oci.RegistryDestinationOptions,
     ) !runtime_mod.RegistryDestinationHandle {
         const self: *DestinationFactory = @ptrCast(@alignCast(context.?));
         self.create_count += 1;
@@ -359,8 +359,8 @@ const DestinationFactory = struct {
 };
 
 const PackageRegistryBackend = struct {
-    package: *const wabt.oci.PreparedWasmArtifact,
-    moved_package: ?*const wabt.oci.PreparedWasmArtifact = null,
+    package: *const zabt.oci.PreparedWasmArtifact,
+    moved_package: ?*const zabt.oci.PreparedWasmArtifact = null,
     tag_reads: usize = 0,
     requests: usize = 0,
     fail_payload: bool = false,
@@ -410,7 +410,7 @@ const PackageRegistryBackend = struct {
             );
         }
 
-        for ([2]*const wabt.oci.PreparedWasmArtifact{
+        for ([2]*const zabt.oci.PreparedWasmArtifact{
             self.package,
             self.moved_package orelse self.package,
         }) |package| {
@@ -459,7 +459,7 @@ const PackageRegistryBackend = struct {
     fn respond(
         allocator: std.mem.Allocator,
         request_options: http.BackendRequest,
-        descriptor: wabt.oci.Descriptor,
+        descriptor: zabt.oci.Descriptor,
         bytes: []const u8,
     ) http.BackendError!http.Response {
         var length_buffer: [32]u8 = undefined;
@@ -502,9 +502,9 @@ const SourceFactory = struct {
         context: ?*anyopaque,
         io: std.Io,
         allocator: std.mem.Allocator,
-        reference: wabt.oci.RegistryReference,
-        source_options: wabt.oci.RegistryOptions,
-    ) !wabt.oci.RegistrySource {
+        reference: zabt.oci.RegistryReference,
+        source_options: zabt.oci.RegistryOptions,
+    ) !zabt.oci.RegistrySource {
         const self: *SourceFactory = @ptrCast(@alignCast(context.?));
         self.create_count += 1;
         self.deadline_ns = source_options.deadline.at_ns;
@@ -537,7 +537,7 @@ const SourceFactory = struct {
             },
             else => {},
         }
-        return wabt.oci.RegistrySource.initWithBackend(
+        return zabt.oci.RegistrySource.initWithBackend(
             io,
             allocator,
             reference,
@@ -587,25 +587,25 @@ fn writeTempFile(
 fn preparePackage(
     allocator: std.mem.Allocator,
     payload: []const u8,
-    profile: wabt.oci.WasmProfile,
+    profile: zabt.oci.WasmProfile,
     created: []const u8,
     source_name: []const u8,
-) !wabt.oci.PreparedWasmArtifact {
-    return wabt.oci.prepareWasmArtifact(allocator, payload, .{
+) !zabt.oci.PreparedWasmArtifact {
+    return zabt.oci.prepareWasmArtifact(allocator, payload, .{
         .profile = profile,
         .created = created,
-        .author = if (profile == .wasm_v0) "WABT" else null,
+        .author = if (profile == .wasm_v0) "Zabt" else null,
         .source_name = source_name,
     });
 }
 
 fn publishLayout(
     allocator: std.mem.Allocator,
-    package: *const wabt.oci.PreparedWasmArtifact,
+    package: *const zabt.oci.PreparedWasmArtifact,
     path: []const u8,
     tag: []const u8,
 ) !void {
-    _ = try wabt.oci.copyPackageToLayout(
+    _ = try zabt.oci.copyPackageToLayout(
         std.testing.io,
         allocator,
         package,
@@ -650,11 +650,11 @@ fn writeFile(path: []const u8, bytes: []const u8) !void {
 
 const TestDescriptor = struct {
     media_type: []const u8,
-    digest_text: [wabt.oci.content.digest_text_size]u8,
+    digest_text: [zabt.oci.content.digest_text_size]u8,
     size: u64,
 
     fn init(media_type: []const u8, bytes: []const u8) !TestDescriptor {
-        const description = try wabt.oci.content.describeBytes(bytes);
+        const description = try zabt.oci.content.describeBytes(bytes);
         return .{
             .media_type = media_type,
             .digest_text = description.digest.format(),
@@ -662,7 +662,7 @@ const TestDescriptor = struct {
         };
     }
 
-    fn value(self: *const TestDescriptor) wabt.oci.Descriptor {
+    fn value(self: *const TestDescriptor) zabt.oci.Descriptor {
         return .{
             .mediaType = self.media_type,
             .digest = &self.digest_text,
@@ -677,7 +677,7 @@ fn writeLayoutBlob(
     descriptor: *const TestDescriptor,
     bytes: []const u8,
 ) !void {
-    const digest = try wabt.oci.Digest.parse(&descriptor.digest_text);
+    const digest = try zabt.oci.Digest.parse(&descriptor.digest_text);
     const blob_path = digest.blobPath();
     const full_path = try std.fmt.allocPrint(
         allocator,
@@ -691,14 +691,14 @@ fn writeLayoutBlob(
 fn writeLayoutIndex(
     allocator: std.mem.Allocator,
     layout_path: []const u8,
-    descriptor: wabt.oci.Descriptor,
+    descriptor: zabt.oci.Descriptor,
     tag: []const u8,
 ) !void {
     const bytes = try std.fmt.allocPrint(
         allocator,
         "{{\"schemaVersion\":2,\"mediaType\":\"{s}\",\"manifests\":[{{\"mediaType\":\"{s}\",\"digest\":\"{s}\",\"size\":{d},\"annotations\":{{\"org.opencontainers.image.ref.name\":\"{s}\"}}}}]}}",
         .{
-            wabt.oci.model.media_type_oci_index,
+            zabt.oci.model.media_type_oci_index,
             descriptor.mediaType,
             descriptor.digest,
             descriptor.size,
@@ -736,7 +736,7 @@ test "push publishes exact Wasm-v0 core/component and generic package bytes" {
     const component = "\x00asm\x0d\x00\x01\x00";
     const Case = struct {
         payload: []const u8,
-        profile: wabt.oci.WasmProfile,
+        profile: zabt.oci.WasmProfile,
         format_args: []const []const u8,
         expected_profile: []const u8,
         name: []const u8,
@@ -813,7 +813,7 @@ test "push publishes exact Wasm-v0 core/component and generic package bytes" {
         if (case.profile == .wasm_v0) {
             args[len] = "--author";
             len += 1;
-            args[len] = "WABT";
+            args[len] = "Zabt";
             len += 1;
         }
         args[len] = "--json";
@@ -840,7 +840,7 @@ test "push publishes exact Wasm-v0 core/component and generic package bytes" {
         try std.testing.expect(std.mem.indexOf(
             u8,
             capture.stdout(),
-            "\"schema\":\"wabt.oci.push\"",
+            "\"schema\":\"zabt.oci.push\"",
         ) != null);
         try std.testing.expect(std.mem.indexOf(
             u8,
@@ -868,8 +868,8 @@ test "push creation time policy explains deterministic and changing digests" {
     const spool_path = try tempPath(allocator, &temporary, ".");
     defer allocator.free(spool_path);
 
-    var first_digest: [wabt.oci.content.digest_text_size]u8 = undefined;
-    var changed_digest: [wabt.oci.content.digest_text_size]u8 = undefined;
+    var first_digest: [zabt.oci.content.digest_text_size]u8 = undefined;
+    var changed_digest: [zabt.oci.content.digest_text_size]u8 = undefined;
     const seconds = [_]i64{ 0, 0, 1 };
     for (seconds, 0..) |second, index| {
         var destination: RecordingDestination = .{
@@ -991,7 +991,7 @@ test "push rejects invalid truncated oversized and unsupported inputs before reg
     );
     try oversized.setLength(
         std.testing.io,
-        wabt.oci.wasm.max_payload_bytes + 1,
+        zabt.oci.wasm.max_payload_bytes + 1,
     );
     oversized.close(std.testing.io);
     const oversized_path = try tempPath(allocator, &temporary, "oversized.wasm");
@@ -1170,7 +1170,7 @@ test "write diagnostics are stable and redact secret-shaped text" {
         error.CommittedButReportingFailed,
     );
     try std.testing.expectEqualStrings(
-        "error: wabt oci push: operation committed but reporting failed\n",
+        "error: zabt oci push: operation committed but reporting failed\n",
         capture.stderr(),
     );
     try std.testing.expect(std.mem.indexOf(
@@ -1252,7 +1252,7 @@ test "copy executes all four endpoint pairings with immutable roots and exact co
         try std.testing.expect(std.mem.indexOf(
             u8,
             capture.stdout(),
-            "\"schema\":\"wabt.oci.copy\"",
+            "\"schema\":\"zabt.oci.copy\"",
         ) != null);
         try std.testing.expect(std.mem.indexOf(
             u8,
@@ -1385,7 +1385,7 @@ test "copy executes all four endpoint pairings with immutable roots and exact co
         }, &runtime);
         try std.testing.expectEqual(@as(usize, 1), backend.tag_reads);
         try std.testing.expectEqual(@as(usize, 1), counters.network_clients);
-        var layout_source = wabt.oci.LayoutSource.init(
+        var layout_source = zabt.oci.LayoutSource.init(
             std.testing.io,
             allocator,
             destination_layout_two,
@@ -1738,7 +1738,7 @@ test "layout copy preserves nested shared graphs and exact root extensions" {
         allocator,
         "{{\"schemaVersion\":2,\"mediaType\":\"{s}\",\"manifests\":[{{\"mediaType\":\"{s}\",\"digest\":\"{s}\",\"size\":{d},\"x-child\":1}},{{\"mediaType\":\"{s}\",\"digest\":\"{s}\",\"size\":{d},\"x-child\":2}}],\"x-root\":{{\"exact\":true}}}}",
         .{
-            wabt.oci.model.media_type_oci_index,
+            zabt.oci.model.media_type_oci_index,
             first.root_descriptor.mediaType,
             first.root_descriptor.digest,
             first.root_descriptor.size,
@@ -1749,7 +1749,7 @@ test "layout copy preserves nested shared graphs and exact root extensions" {
     );
     defer allocator.free(nested_bytes);
     var nested = try TestDescriptor.init(
-        wabt.oci.model.media_type_oci_index,
+        zabt.oci.model.media_type_oci_index,
         nested_bytes,
     );
     try writeLayoutBlob(allocator, source_layout, &nested, nested_bytes);
@@ -1778,7 +1778,7 @@ test "layout copy preserves nested shared graphs and exact root extensions" {
     try copy_cmd.execute(&.{ source_ref, destination_ref, "--json" }, &runtime);
     try std.testing.expect(counters.isZero());
 
-    const copied_digest = try wabt.oci.Digest.parse(&nested.digest_text);
+    const copied_digest = try zabt.oci.Digest.parse(&nested.digest_text);
     const copied_blob = copied_digest.blobPath();
     const copied_path = try std.fmt.allocPrint(
         allocator,
@@ -1881,7 +1881,7 @@ test "layout copy maps corruption subjects limits and interruption while retaini
     allocator.free(after);
 
     runtime.layout_failure_point = .none;
-    const layer_digest = try wabt.oci.Digest.parse(package.layer_descriptor.digest);
+    const layer_digest = try zabt.oci.Digest.parse(package.layer_descriptor.digest);
     const layer_path = layer_digest.blobPath();
     const source_layer_path = try std.fmt.allocPrint(
         allocator,
@@ -1917,7 +1917,7 @@ test "layout copy maps corruption subjects limits and interruption while retaini
         allocator,
         "{{\"schemaVersion\":2,\"mediaType\":\"{s}\",\"artifactType\":\"application/wasm\",\"subject\":{{\"mediaType\":\"{s}\",\"digest\":\"{s}\",\"size\":{d}}},\"config\":{{\"mediaType\":\"{s}\",\"digest\":\"{s}\",\"size\":{d}}},\"layers\":[{{\"mediaType\":\"{s}\",\"digest\":\"{s}\",\"size\":{d}}}]}}",
         .{
-            wabt.oci.model.media_type_oci_manifest,
+            zabt.oci.model.media_type_oci_manifest,
             package.config_descriptor.mediaType,
             package.config_descriptor.digest,
             package.config_descriptor.size,
@@ -1931,7 +1931,7 @@ test "layout copy maps corruption subjects limits and interruption while retaini
     );
     defer allocator.free(subject_manifest);
     var subject_root = try TestDescriptor.init(
-        wabt.oci.model.media_type_oci_manifest,
+        zabt.oci.model.media_type_oci_manifest,
         subject_manifest,
     );
     try writeLayoutBlob(

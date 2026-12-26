@@ -1,5 +1,5 @@
 {
-  "name": "wabt (Ubuntu 26.04)",
+  "name": "zabt (Ubuntu 26.04)",
   "image": "mcr.microsoft.com/mirror/docker/library/ubuntu:resolute",
   "features": {
     "ghcr.io/devcontainers/features/common-utils:2": {

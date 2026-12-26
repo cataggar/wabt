@@ -21,7 +21,7 @@ const InvalidWatCase = struct {
     name: []const u8,
     family: []const u8,
     stage: []const u8,
-    wabt_error: []const u8,
+    zabt_error: []const u8,
     wat: []const u8,
 };
 
@@ -275,14 +275,14 @@ test "typed select invalid WAT rejects at parsing or validation" {
                 module.deinit();
                 return error.TestUnexpectedResult;
             } else |err| {
-                try std.testing.expectEqualStrings(case.wabt_error, @errorName(err));
+                try std.testing.expectEqualStrings(case.zabt_error, @errorName(err));
                 continue;
             }
         }
         try std.testing.expectEqualStrings("validation", case.stage);
         var module = try text_parser.parseModule(allocator, case.wat);
         defer module.deinit();
-        try expectValidationError(case.wabt_error, &module, .{});
+        try expectValidationError(case.zabt_error, &module, .{});
     }
 }
 

@@ -1,8 +1,8 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 pub const usage =
-    \\Usage: wabt module decompile [options] <file.wasm>
+    \\Usage: zabt module decompile [options] <file.wasm>
     \\
     \\Decompile a WebAssembly binary into readable C-like pseudo-code.
     \\
@@ -13,9 +13,9 @@ pub const usage =
 
 /// Read a WebAssembly binary and produce pseudo-code via Decompiler.
 pub fn decompile(allocator: std.mem.Allocator, wasm_bytes: []const u8) ![]u8 {
-    var module = try wabt.binary.reader.readModule(allocator, wasm_bytes);
+    var module = try zabt.binary.reader.readModule(allocator, wasm_bytes);
     defer module.deinit();
-    return wabt.Decompiler.decompile(allocator, &module);
+    return zabt.Decompiler.decompile(allocator, &module);
 }
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
@@ -44,11 +44,11 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const in_path = input_file orelse {
-        std.debug.print("error: no input file. Use `wabt module decompile help` for usage.\n", .{});
+        std.debug.print("error: no input file. Use `zabt module decompile help` for usage.\n", .{});
         std.process.exit(1);
     };
 
-    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(wabt.max_input_file_size)) catch |err| {
+    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(zabt.max_input_file_size)) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
     };

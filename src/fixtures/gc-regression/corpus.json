@@ -36,73 +36,73 @@
     {
       "name": "struct-wrong-operand",
       "family": "operands-results",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (type $s (struct (field i32))) (func i64.const 1 struct.new $s drop))"
     },
     {
       "name": "ref-test-wrong-result",
       "family": "operands-results",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (param anyref) (result anyref) local.get 0 ref.test (ref array)))"
     },
     {
       "name": "invalid-type-index",
       "family": "indices",
-      "wabt_error": "InvalidTypeIndex",
+      "zabt_error": "InvalidTypeIndex",
       "wat": "(module (func struct.new_default 9 drop))"
     },
     {
       "name": "invalid-field-index",
       "family": "indices",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (type $s (struct (field i32))) (func (param (ref null $s)) local.get 0 struct.get $s 1 drop))"
     },
     {
       "name": "invalid-data-index",
       "family": "indices",
-      "wabt_error": "InvalidDataIndex",
+      "zabt_error": "InvalidDataIndex",
       "wat": "(module (type $a (array i8)) (data \"x\") (func i32.const 0 i32.const 1 array.new_data $a 1 drop))"
     },
     {
       "name": "invalid-element-index",
       "family": "indices",
-      "wabt_error": "InvalidElemIndex",
+      "zabt_error": "InvalidElemIndex",
       "wat": "(module (type $a (array funcref)) (func $f) (elem funcref (ref.func $f)) (func i32.const 0 i32.const 1 array.new_elem $a 1 drop))"
     },
     {
       "name": "invalid-label-index",
       "family": "indices",
-      "wabt_error": "InvalidLabelIndex",
+      "zabt_error": "InvalidLabelIndex",
       "wat": "(module (func (param anyref) local.get 0 br_on_cast 2 anyref (ref struct) drop))"
     },
     {
       "name": "packed-get-form",
       "family": "packed-default-mutability",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (type $s (struct (field i8))) (func (param (ref null $s)) local.get 0 struct.get $s 0 drop))"
     },
     {
       "name": "nondefaultable-array",
       "family": "packed-default-mutability",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (type $s (struct)) (type $a (array (ref $s))) (func i32.const 1 array.new_default $a drop))"
     },
     {
       "name": "immutable-array-set",
       "family": "packed-default-mutability",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (type $a (array i32)) (func (param (ref null $a)) local.get 0 i32.const 0 i32.const 1 array.set $a))"
     },
     {
       "name": "nullable-cast-result",
       "family": "nullability",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (param anyref) (result (ref struct)) local.get 0 ref.cast (ref null struct)))"
     },
     {
       "name": "recursive-sibling-branch-cast",
       "family": "recursive-subtyping",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (rec (type $node (sub (struct (field (ref null $node)))))) (type $other (sub (struct))) (func (param (ref null $node)) block (result (ref null $other)) local.get 0 br_on_cast 0 (ref null $node) (ref null $other) drop ref.null $other end drop))"
     }
   ],
@@ -110,49 +110,49 @@
     {
       "name": "truncated-struct-type-index",
       "family": "malformed-immediates",
-      "wabt_error": "UnexpectedEnd",
+      "zabt_error": "UnexpectedEnd",
       "binary_error": "InvalidSection",
       "body_hex": "fb00"
     },
     {
       "name": "truncated-array-index-pair",
       "family": "malformed-immediates",
-      "wabt_error": "UnexpectedEnd",
+      "zabt_error": "UnexpectedEnd",
       "binary_error": "InvalidSection",
       "body_hex": "fb1300"
     },
     {
       "name": "truncated-nullable-cast-heap-type",
       "family": "malformed-immediates",
-      "wabt_error": "UnexpectedEnd",
+      "zabt_error": "UnexpectedEnd",
       "binary_error": "InvalidSection",
       "body_hex": "fb1580"
     },
     {
       "name": "truncated-branch-cast-target",
       "family": "malformed-immediates",
-      "wabt_error": "UnexpectedEnd",
+      "zabt_error": "UnexpectedEnd",
       "binary_error": "InvalidSection",
       "body_hex": "fb1801006e"
     },
     {
       "name": "invalid-branch-cast-flags",
       "family": "malformed-immediates",
-      "wabt_error": "InvalidCastFlags",
+      "zabt_error": "InvalidCastFlags",
       "binary_error": "InvalidCastFlags",
       "body_hex": "fb18040b"
     },
     {
       "name": "overflowing-gc-subopcode-leb",
       "family": "malformed-immediates",
-      "wabt_error": "UnexpectedEnd",
+      "zabt_error": "UnexpectedEnd",
       "binary_error": "UnexpectedEnd",
       "body_hex": "fb8080808080000b"
     },
     {
       "name": "unknown-gc-subopcode",
       "family": "malformed-immediates",
-      "wabt_error": "UnknownOpcode",
+      "zabt_error": "UnknownOpcode",
       "binary_error": "UnknownOpcode",
       "body_hex": "fb1f0b"
     }

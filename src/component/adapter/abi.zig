@@ -1146,7 +1146,7 @@ test "classifyFunc: () -> own<resource> is direct (handle is i32)" {
 }
 
 test "classifyFunc #234: cross-iface result whose nested string lives in another iface's scope needs realloc" {
-    // Regression for cataggar/wabt#234. Interface B's `make` returns a
+    // Regression for wazig-dev/zabt#234. Interface B's `make` returns a
     // variant `err` that B pulls in via `use A.{err};`. `err`'s only
     // string content is NESTED inside an `option<string>` case payload
     // whose `type_idx` is numbered in A's local type space. Classifying
@@ -1307,7 +1307,7 @@ test "lowerCoreSig: u64 params lower to i64" {
 }
 
 test "lowerCoreSig: result with option<u64>-bearing variant widens joined slot to i64 (#244)" {
-    // Regression for cataggar/wabt#244. The canonical-ABI variant
+    // Regression for wazig-dev/zabt#244. The canonical-ABI variant
     // flattening joins each case's payload slot-by-slot with
     // `join(i32, i64) = i64`, so a variant case carrying `option<u64>`
     // forces a joined payload slot to `i64`. This mirrors `wasi:http`

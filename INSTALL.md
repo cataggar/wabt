@@ -1,46 +1,46 @@
-# Installing wabt
+# Installing Zabt
 
-Pre-built binaries are published to [GitHub Releases](https://github.com/cataggar/wabt/releases) and [PyPI](https://pypi.org/project/wabt-bin/).
+Pre-built binaries are published to [GitHub Releases](https://github.com/wazig-dev/zabt/releases).
 
 ## ghr (recommended)
 
 [ghr](https://github.com/cataggar/ghr) is an installer for GitHub releases. It downloads the right binary for your platform, places it on `PATH`, and can upgrade it later.
 
 ```sh
-ghr install cataggar/wabt
+ghr install wazig-dev/zabt
 ```
 
-To install a specific version:
+To install a specific version and require its minisign signature:
 
 ```sh
-ghr install cataggar/wabt@v3.0.0-dev.1
+ghr install wazig-dev/zabt@v1.0.0-beta.1 RWSBnHWjwk/kkqdYc74cGupHMNVobpmF3lPc7b8RIllYMmYBr5G2EyF0
 ```
 
-Upgrade to the latest release:
+## Upgrading from wabt
+
+Zabt was published as `wabt` from `cataggar/wabt` until version 3.0.0-dev.21. Its versions start again at 1.0.0-beta.1, so 1.0.0-beta.1 is newer than every `wabt` release.
+
+Install Zabt as above, then remove the old tool:
 
 ```sh
-ghr upgrade wabt
+ghr uninstall cataggar/wabt
 ```
 
-## uv
+There is no `wabt` alias. If you use the tool in scripts or as a library:
 
-```sh
-uv tool install wabt-bin
-```
+- Run `zabt` instead of `wabt`. The subjects, verbs and options are the same.
+- In Zig, the package in `build.zig.zon` and its artifacts are named `zabt`. If your `build.zig` creates a module from `src/root.zig`, you choose its import name.
+- The `schema` field in OCI JSON output is `zabt.oci.*` instead of `wabt.oci.*`.
 
-## pip
-
-```sh
-python3 -m pip install wabt-bin
-```
+The `wabt-bin` package on PyPI is no longer updated.
 
 ## From source
 
 Requires [Zig](https://ziglang.org/) 0.17. No other dependencies.
 
 ```sh
-git clone --recursive https://github.com/cataggar/wabt
-cd wabt
+git clone --recursive https://github.com/wazig-dev/zabt
+cd zabt
 zig build -Doptimize=safe
 ```
 

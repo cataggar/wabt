@@ -202,7 +202,7 @@ pub fn splice(
     const buckets = try classifyAdapterImports(a, adapter_owned.interface, world, hoisted);
     const indirect_slots = try collectIndirectSlots(a, buckets);
 
-    // Embed-extra slots (cataggar/wabt#230). One slot per func the
+    // Embed-extra slots (wazig-dev/zabt#230). One slot per func the
     // embed imports from a non-WASI, non-`env`, non-`__main_module__`
     // namespace. Their shim trampolines are appended after the
     // primary's indirect slots; the fixup module's table-population
@@ -377,7 +377,7 @@ fn spliceN(gpa: Allocator, embed_bytes: []const u8, adapters: []const Adapter) !
     //   [P..P+ΣS)           per-secondary bare exports
     //   [P+ΣS..P+ΣS+I)      primary indirect WASI imports (canon.lowered)
     //   [P+ΣS+I..P+ΣS+I+E)  embed-extra non-WASI imports
-    //                       (canon.lowered, cataggar/wabt#230)
+    //                       (canon.lowered, wazig-dev/zabt#230)
     const secondary_names = try a.alloc([]const u8, secondary_inputs.len);
     for (secondary_inputs, secondary_names) |sin, *out_name| out_name.* = sin.name;
     const embed_extra_plan = try buildEmbedExtraImportPlan(
@@ -605,7 +605,7 @@ fn collectLiveMethodsByNamespace(
 /// component's instance-type body — its declared methods are the
 /// contract the user wrote and must survive the adapter-driven GC
 /// regardless of which lowered names the adapter happened to need
-/// (cataggar/wabt#222).
+/// (wazig-dev/zabt#222).
 ///
 /// Returns `base` unchanged when the embed has no component-type
 /// section, or when decoding it fails (we fall back to the adapter-
@@ -1691,7 +1691,7 @@ fn assemble(in: Inputs) ![]u8 {
     // each module-level group to a top-level component instance
     // import, alias each func through the shim's trampoline table
     // (so the fixup module can canon.lower with proper opts after
-    // main_inst is created — cataggar/wabt#230), and bundle the
+    // main_inst is created — wazig-dev/zabt#230), and bundle the
     // trampoline aliases into an inline-export instance the embed
     // consumes directly.
     var embed_extra_iface_inst_for_ns = std.StringHashMapUnmanaged(u32).empty;
@@ -1734,7 +1734,7 @@ fn assemble(in: Inputs) ![]u8 {
     // import to the embed's matching export (or a generated fallback module for
     // anything the embed lacks). Adapters with no `__main_module__` imports skip
     // this plumbing entirely. Gating on the import set (not the command/reactor
-    // shape) is required for the reactor adapter — see cataggar/wabt#327.
+    // shape) is required for the reactor adapter — see wazig-dev/zabt#327.
     var has_main_module_imports = false;
     for (in.adapter_iface.imports) |im| {
         if (std.mem.eql(u8, im.module_name, "__main_module__")) {
@@ -1888,7 +1888,7 @@ fn assemble(in: Inputs) ![]u8 {
     //     the adapter's `cabi_import_realloc`.
     //   * Embed-extra canon.lowers run from inside main's code; they
     //     encode results into *main*'s memory via main's
-    //     `cabi_realloc`. (cataggar/wabt#230)
+    //     `cabi_realloc`. (wazig-dev/zabt#230)
     var any_realloc = false;
     for (in.buckets) |bk| for (bk.indirect_funcs) |idf| {
         if (idf.cls.opts.realloc) any_realloc = true;
@@ -2023,7 +2023,7 @@ fn assemble(in: Inputs) ![]u8 {
     // [string-encoding]) of each embed-extra non-WASI import.
     // The lowered funcs use main_inst's memory + cabi_realloc so
     // strings/lists they pass back land in the embed's memory.
-    // (cataggar/wabt#230 — pre-fix these were lowered with empty
+    // (wazig-dev/zabt#230 — pre-fix these were lowered with empty
     // opts inside `buildEmbedExtraImports`, which validated only
     // for primitive-only sigs; routing them through the fixup
     // table breaks the forward-reference cycle.)
@@ -2460,7 +2460,7 @@ const EmbedExtraArg = struct {
 /// in Step 10 of `assemble`). Routing embed-extras through the
 /// fixup table lets us emit the lower AFTER `main_inst`'s memory +
 /// `cabi_realloc` are aliased — required for any embed-extra func
-/// whose sig reaches `string`/`list`/records (cataggar/wabt#230).
+/// whose sig reaches `string`/`list`/records (wazig-dev/zabt#230).
 pub const EmbedExtraSlotInfo = struct {
     ns: []const u8,
     fn_name: []const u8,
@@ -2477,7 +2477,7 @@ pub const EmbedExtraSlotInfo = struct {
     /// 1 K)` references (e.g. `wasi:http/outgoing-handler.handle`
     /// reaching `error-code` in `wasi:http/types`). Without it the
     /// resolver falls back to scalar-handle and drops required
-    /// canon-lower opts like `realloc` (cataggar/wabt#234).
+    /// canon-lower opts like `realloc` (wazig-dev/zabt#234).
     world_decls: []const ctypes.Decl,
 };
 
@@ -3787,7 +3787,7 @@ test "splice: accepts a reactor-shaped adapter that imports __main_module__" {
     // adapters (command *and* reactor) import from `__main_module__`
     // (e.g. `cabi_realloc`), so assemble() Step 7 must wire those
     // imports to the embed's exports (or a generated fallback),
-    // rather than reject the adapter. See cataggar/wabt#327.
+    // rather than reject the adapter. See wazig-dev/zabt#327.
     //
     // The fixture is otherwise structurally valid: env.memory +
     // wasi:cli/stdout.flush imports keep the GC happy, fd_write +
@@ -3873,7 +3873,7 @@ test "splice: accepts a reactor-shaped adapter that imports __main_module__" {
 
     // A reactor adapter that imports `__main_module__.<f>` is now spliced
     // (the import is wired to the embed export or a generated fallback),
-    // not rejected. See cataggar/wabt#327.
+    // not rejected. See wazig-dev/zabt#327.
     const out = try splice(a, embed_bytes, ad.items, "wasi_snapshot_preview1");
     defer a.free(out);
     try testing.expect(out.len > 0);
@@ -3949,7 +3949,7 @@ test "spliceMany: rejects two adapters with non-env imports" {
 }
 
 test "augmentLiveMethodsByNamespaceWithEmbed #222: embed-declared methods join adapter live set" {
-    // Regression for cataggar/wabt#222.
+    // Regression for wazig-dev/zabt#222.
     //
     // The wasmtime upstream preview1 adapter's core wasm imports
     // only `[resource-drop]pollable` and `poll` from
@@ -4092,7 +4092,7 @@ test "augmentLiveMethodsByNamespaceWithEmbed: empty embed falls back to base unc
 const metadata_encode_for_test = @import("../wit/metadata_encode.zig");
 
 test "splice #228: embed's iface body Defined() decls survive in wrapping component's import body" {
-    // Reproducer for cataggar/wabt#228.
+    // Reproducer for wazig-dev/zabt#228.
     //
     // The embed's `component-type:<world>` custom section declares
     // an import iface `docs:demo/api` whose `compute` func returns
@@ -4170,7 +4170,7 @@ test "splice #228: embed's iface body Defined() decls survive in wrapping compon
 }
 
 test "splice #230: embed-extra canon.lower carries memory + string_encoding opts for string-using sigs" {
-    // Regression for cataggar/wabt#230.
+    // Regression for wazig-dev/zabt#230.
     //
     // Pre-fix `buildEmbedExtraImports` emitted `canon.lower` with
     // `opts = &.{}` BEFORE `main_inst` was created — so even when
@@ -4246,7 +4246,7 @@ test "splice #230: embed-extra canon.lower carries memory + string_encoding opts
 }
 
 test "splice #241: resource-bearing embed-extra import keeps own/borrow/option (not flattened to u32)" {
-    // Regression for cataggar/wabt#241.
+    // Regression for wazig-dev/zabt#241.
     //
     // A component built from an embed whose WIT imports a resource-
     // bearing interface (the minimal shape of `wasi:http/types` /

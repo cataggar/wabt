@@ -1,7 +1,7 @@
 //! Byte-level component rewriter for externname version substitution.
 //!
 //! Component imports/exports carry their interface names as inline
-//! WIT externnames (e.g. `wasi:io/error@0.2.6`). When `wabt component
+//! WIT externnames (e.g. `wasi:io/error@0.2.6`). When `zabt component
 //! compose` aligns a version mismatch across a seam (issue #209) the
 //! consumer + provider binaries must both emit the chosen version
 //! across every name slot — not just the top-level imports — because

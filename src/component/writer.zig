@@ -79,7 +79,7 @@ pub fn encode(allocator: Allocator, component: *const ctypes.Component) EncodeEr
     //     exports (which may reference the produced instances).
     //
     // Re-using an instance/alias/canon group later in the binary is
-    // legal but wabt only emits each kind once.
+    // legal but zabt only emits each kind once.
     if (component.types.len > 0) try writeTypeSection(&w, component.types);
     if (component.imports.len > 0) try writeImportSection(&w, component.imports);
     if (component.core_modules.len > 0) try writeCoreModuleSection(&w, component.core_modules);

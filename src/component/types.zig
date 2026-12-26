@@ -6,9 +6,9 @@
 //! defines interface types, canonical functions, and resource lifecycles.
 //!
 //! Originally developed in `cataggar/wamr` (`src/component/types.zig`,
-//! Apache-2.0). Adapted for wabt as the shared component AST used by
-//! `wabt component embed`, `wabt component new`, and
-//! `wabt component compose`.
+//! Apache-2.0). Adapted for zabt as the shared component AST used by
+//! `zabt component embed`, `zabt component new`, and
+//! `zabt component compose`.
 
 const std = @import("std");
 
@@ -671,7 +671,7 @@ pub const Component = struct {
     /// constructed without a loader (e.g. hand-authored test
     /// fixtures); callers in that case fall back to direct indexing of
     /// `types`. The contributor metadata is required by
-    /// `wabt component compose`'s wrapper-types builder so it can
+    /// `zabt component compose`'s wrapper-types builder so it can
     /// faithfully replicate alias-of-instance-export decls that bring
     /// resources into the consumer's outer type indexspace (#129).
     type_indexspace: []const TypeContributor = &.{},
@@ -757,7 +757,7 @@ pub const CompInstanceContributor = union(enum) {
 /// `(type)`, `(import (type))`, and `(alias (type))` decls, so a slot
 /// is not always backed by a `types[]` entry — alias slots in
 /// particular carry resource-binding identity that
-/// `wabt component compose` must replicate at the wrapper level
+/// `zabt component compose` must replicate at the wrapper level
 /// (#129).
 pub const TypeContributor = union(enum) {
     /// Index into `component.types`.

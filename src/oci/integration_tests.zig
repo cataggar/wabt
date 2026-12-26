@@ -1179,7 +1179,7 @@ fn expectNoStaging(
     defer dir.close(io);
     const prefix = try std.fmt.allocPrint(
         std.testing.allocator,
-        ".wabt-oci-{s}-staging-",
+        ".zabt-oci-{s}-staging-",
         .{base},
     );
     defer std.testing.allocator.free(prefix);
@@ -1204,7 +1204,7 @@ fn expectNoTempsInDir(io: std.Io, dir: std.Io.Dir) !void {
         const temporary = std.mem.startsWith(
             u8,
             entry.name,
-            ".wabt-oci-",
+            ".zabt-oci-",
         ) and std.mem.endsWith(u8, entry.name, ".tmp");
         try std.testing.expect(!temporary);
     }

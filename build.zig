@@ -22,7 +22,7 @@ pub fn build(b: *std.Build) void {
     options.addOption([]const u8, "version", version);
 
     // Core library module
-    const wabt_mod = b.createModule(.{
+    const zabt_mod = b.createModule(.{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
@@ -30,12 +30,12 @@ pub fn build(b: *std.Build) void {
         .stack_protector = if (stack_protector) true else null,
         .link_libc = if (link_libc) true else null,
     });
-    wabt_mod.addOptions("build_options", options);
+    zabt_mod.addOptions("build_options", options);
 
     // Static library
     const lib = b.addLibrary(.{
-        .name = "wabt",
-        .root_module = wabt_mod,
+        .name = "zabt",
+        .root_module = zabt_mod,
     });
     b.installArtifact(lib);
 
@@ -80,34 +80,34 @@ pub fn build(b: *std.Build) void {
         "src/tools/oci.zig",
     };
 
-    // Single wabt CLI exe — dispatches to subcommand modules at runtime.
-    const wabt_cli_mod = b.createModule(.{
-        .root_source_file = b.path("src/tools/wabt.zig"),
+    // Single zabt CLI exe — dispatches to subcommand modules at runtime.
+    const zabt_cli_mod = b.createModule(.{
+        .root_source_file = b.path("src/tools/zabt.zig"),
         .target = target,
         .optimize = optimize,
         .strip = if (strip) true else null,
         .stack_protector = if (stack_protector) true else null,
         .link_libc = if (link_libc) true else null,
         .imports = &.{
-            .{ .name = "wabt", .module = wabt_mod },
+            .{ .name = "zabt", .module = zabt_mod },
         },
     });
 
-    const wabt_exe = b.addExecutable(.{
-        .name = "wabt",
-        .root_module = wabt_cli_mod,
+    const zabt_exe = b.addExecutable(.{
+        .name = "zabt",
+        .root_module = zabt_cli_mod,
     });
     // Increase default stack size for deeply nested Wasm blocks
-    wabt_exe.stack_size = 128 * 1024 * 1024; // 128 MB
-    b.installArtifact(wabt_exe);
+    zabt_exe.stack_size = 128 * 1024 * 1024; // 128 MB
+    b.installArtifact(zabt_exe);
 
     // ── wasi-preview1 → preview2 adapter ─────────────────────────────────
     //
     // Builds `zig-out/adapter/wasi_snapshot_preview1.command.wasm` from
-    // `adapters/wasi-preview1/src/adapter.wat` using the wabt library. See
+    // `adapters/wasi-preview1/src/adapter.wat` using the zabt library. See
     // `adapters/wasi-preview1/README.md` for the surface coverage, the
     // current scaffold status, and the roadmap up to the embedded-default
-    // adapter for `wabt component new` (tracked under cataggar/wamr#453).
+    // adapter for `zabt component new` (tracked under cataggar/wamr#453).
     // Build the tool for the actual host machine (NOT the user's
     // `-Dtarget`): the tool runs at build time on the build platform
     // to produce the adapter wasm. `b.graph.host` in Zig 0.16 returns
@@ -116,23 +116,23 @@ pub fn build(b: *std.Build) void {
     // the native query explicitly here.
     const native_host = b.resolveTargetQuery(.{});
 
-    // The wabt module itself is compiled for the user's target; the
+    // The zabt module itself is compiled for the user's target; the
     // tool needs a separate copy compiled for the host so the
     // build-time `build-wasi-preview1-adapter` exe is executable on
     // the CI runner.
-    const wabt_host_mod = b.createModule(.{
+    const zabt_host_mod = b.createModule(.{
         .root_source_file = b.path("src/root.zig"),
         .target = native_host,
         .optimize = optimize,
     });
-    wabt_host_mod.addOptions("build_options", options);
+    zabt_host_mod.addOptions("build_options", options);
 
     const adapter_tool_mod = b.createModule(.{
         .root_source_file = b.path("adapters/wasi-preview1/tools/build_adapter.zig"),
         .target = native_host,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "wabt", .module = wabt_host_mod },
+            .{ .name = "zabt", .module = zabt_host_mod },
         },
     });
     const adapter_tool_exe = b.addExecutable(.{
@@ -152,7 +152,7 @@ pub fn build(b: *std.Build) void {
     //
     // Adapter artifacts are wired into the `adapter` umbrella step (both
     // shapes) plus per-shape `adapter-command` / `adapter-reactor` steps.
-    // Both blobs are `@embedFile`d into the CLI so `wabt component new`
+    // Both blobs are `@embedFile`d into the CLI so `zabt component new`
     // auto-picks the right shape based on the embed's `_start` export
     // (see `src/tools/component_new.zig:pickBuiltinAdapter`).
     const adapter_step = b.step(
@@ -188,8 +188,8 @@ pub fn build(b: *std.Build) void {
 
     // ── Builtin adapter module ───────────────────────────────────────────
     //
-    // Compile-time bake BOTH adapter blobs into the wabt CLI so
-    // `wabt component new` can auto-splice preview1 cores without
+    // Compile-time bake BOTH adapter blobs into the zabt CLI so
+    // `zabt component new` can auto-splice preview1 cores without
     // requiring `--adapt wasi_snapshot_preview1=<path>`. The CLI's
     // `pickBuiltinAdapter` picks command vs reactor by inspecting
     // the embed's exports for `_start`. We stage a generated
@@ -210,7 +210,7 @@ pub fn build(b: *std.Build) void {
             "//! `wasi_preview1_reactor_wasm` — no `wasi:cli/run` export, no\n" ++
             "//! `_start` invocation. Picked when the embed core lacks `_start`\n" ++
             "//! (the wrapping component lifts the embed's own exports\n" ++
-            "//! directly). See cataggar/wabt#167.\n" ++
+            "//! directly). See wazig-dev/zabt#167.\n" ++
             "pub const wasi_preview1_command_wasm: []const u8 =\n" ++
             "    @embedFile(\"wasi_snapshot_preview1.command.wasm\");\n" ++
             "pub const wasi_preview1_reactor_wasm: []const u8 =\n" ++
@@ -232,7 +232,7 @@ pub fn build(b: *std.Build) void {
         .stack_protector = if (stack_protector) true else null,
         .link_libc = if (link_libc) true else null,
     });
-    wabt_cli_mod.addImport("builtin_adapter", builtin_adapter_mod);
+    zabt_cli_mod.addImport("builtin_adapter", builtin_adapter_mod);
 
     // wasm2wat-fuzz: buildable but NOT installed. Existing fuzz scripts
     // expect this exe to live somewhere reachable; keep it as an explicit
@@ -245,7 +245,7 @@ pub fn build(b: *std.Build) void {
         .stack_protector = if (stack_protector) true else null,
         .link_libc = if (link_libc) true else null,
         .imports = &.{
-            .{ .name = "wabt", .module = wabt_mod },
+            .{ .name = "zabt", .module = zabt_mod },
         },
     });
     const fuzz_exe = b.addExecutable(.{
@@ -294,7 +294,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "wabt", .module = wabt_mod },
+            .{ .name = "zabt", .module = zabt_mod },
         },
     });
     const oci_registry_tests = b.addTest(.{
@@ -313,7 +313,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "wabt", .module = wabt_mod },
+            .{ .name = "zabt", .module = zabt_mod },
         },
     });
     const oci_fixture_tests = b.addTest(.{
@@ -330,7 +330,7 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "wabt", .module = wabt_mod },
+                .{ .name = "zabt", .module = zabt_mod },
             },
         });
         // `component_new.zig` references the compile-time-embedded
@@ -352,11 +352,11 @@ pub fn build(b: *std.Build) void {
     // Inline tests for the dispatcher itself (parseSubcommand etc.).
     const dispatcher_test = b.addTest(.{
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/tools/wabt.zig"),
+            .root_source_file = b.path("src/tools/zabt.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "wabt", .module = wabt_mod },
+                .{ .name = "zabt", .module = zabt_mod },
             },
         }),
     });
@@ -366,31 +366,31 @@ pub fn build(b: *std.Build) void {
 
     // CLI smoke assertions: subcommand layout, exit codes, version-on-stdout.
     {
-        const wabt_version_line = b.fmt("wabt {s}\n", .{version});
+        const zabt_version_line = b.fmt("zabt {s}\n", .{version});
 
-        const wabt_version_run = b.addRunArtifact(wabt_exe);
-        wabt_version_run.addArg("version");
-        wabt_version_run.expectExitCode(0);
-        wabt_version_run.expectStdOutEqual(wabt_version_line);
-        test_step.dependOn(&wabt_version_run.step);
+        const zabt_version_run = b.addRunArtifact(zabt_exe);
+        zabt_version_run.addArg("version");
+        zabt_version_run.expectExitCode(0);
+        zabt_version_run.expectStdOutEqual(zabt_version_line);
+        test_step.dependOn(&zabt_version_run.step);
 
-        const wabt_help_run = b.addRunArtifact(wabt_exe);
-        wabt_help_run.addArg("help");
-        wabt_help_run.expectExitCode(0);
-        wabt_help_run.expectStdOutMatch(
+        const zabt_help_run = b.addRunArtifact(zabt_exe);
+        zabt_help_run.addArg("help");
+        zabt_help_run.expectExitCode(0);
+        zabt_help_run.expectStdOutMatch(
             "oci        OCI WebAssembly artifacts — push, pull, copy, inspect, resolve, list-tags",
         );
-        wabt_help_run.expectStdErrEqual("");
-        test_step.dependOn(&wabt_help_run.step);
+        zabt_help_run.expectStdErrEqual("");
+        test_step.dependOn(&zabt_help_run.step);
 
-        const wabt_text_help_run = b.addRunArtifact(wabt_exe);
-        wabt_text_help_run.addArgs(&.{ "help", "text" });
-        wabt_text_help_run.expectExitCode(0);
-        wabt_text_help_run.expectStdOutMatch("Usage: wabt text <verb> [args...]");
-        test_step.dependOn(&wabt_text_help_run.step);
+        const zabt_text_help_run = b.addRunArtifact(zabt_exe);
+        zabt_text_help_run.addArgs(&.{ "help", "text" });
+        zabt_text_help_run.expectExitCode(0);
+        zabt_text_help_run.expectStdOutMatch("Usage: zabt text <verb> [args...]");
+        test_step.dependOn(&zabt_text_help_run.step);
 
         const oci_subject_help =
-            "Usage: wabt oci <verb> [args...]\n" ++
+            "Usage: zabt oci <verb> [args...]\n" ++
             "\n" ++
             "OCI WebAssembly artifact commands:\n" ++
             "  push       Publish a validated Wasm artifact to a registry tag\n" ++
@@ -401,11 +401,11 @@ pub fn build(b: *std.Build) void {
             "  list-tags  List all tags in one registry repository\n" ++
             "\n" ++
             "Transport only: these commands never execute downloaded WebAssembly.\n" ++
-            "Guide: https://github.com/cataggar/wabt/blob/main/docs/oci.md\n" ++
+            "Guide: https://github.com/wazig-dev/zabt/blob/main/docs/oci.md\n" ++
             "\n" ++
-            "Run `wabt help oci <verb>` for verb-specific syntax and options.\n";
+            "Run `zabt help oci <verb>` for verb-specific syntax and options.\n";
 
-        const global_oci_help = b.addRunArtifact(wabt_exe);
+        const global_oci_help = b.addRunArtifact(zabt_exe);
         global_oci_help.addArgs(&.{ "help", "oci" });
         global_oci_help.expectExitCode(0);
         global_oci_help.expectStdOutEqual(oci_subject_help);
@@ -413,7 +413,7 @@ pub fn build(b: *std.Build) void {
         test_step.dependOn(&global_oci_help.step);
         oci_cli_test_step.dependOn(&global_oci_help.step);
 
-        const local_oci_help = b.addRunArtifact(wabt_exe);
+        const local_oci_help = b.addRunArtifact(zabt_exe);
         local_oci_help.addArgs(&.{ "oci", "help" });
         local_oci_help.expectExitCode(0);
         local_oci_help.expectStdOutEqual(oci_subject_help);
@@ -422,15 +422,15 @@ pub fn build(b: *std.Build) void {
         oci_cli_test_step.dependOn(&local_oci_help.step);
 
         const oci_help_cases = [_][2][]const u8{
-            .{ "push", "Usage: wabt oci push REF FILE [options]" },
-            .{ "pull", "Usage: wabt oci pull REF -o FILE [options]" },
-            .{ "copy", "Usage: wabt oci copy SOURCE DESTINATION [options]" },
-            .{ "inspect", "Usage: wabt oci inspect REF [options]" },
-            .{ "resolve", "Usage: wabt oci resolve REF [options]" },
-            .{ "list-tags", "Usage: wabt oci list-tags REGISTRY/REPOSITORY [options]" },
+            .{ "push", "Usage: zabt oci push REF FILE [options]" },
+            .{ "pull", "Usage: zabt oci pull REF -o FILE [options]" },
+            .{ "copy", "Usage: zabt oci copy SOURCE DESTINATION [options]" },
+            .{ "inspect", "Usage: zabt oci inspect REF [options]" },
+            .{ "resolve", "Usage: zabt oci resolve REF [options]" },
+            .{ "list-tags", "Usage: zabt oci list-tags REGISTRY/REPOSITORY [options]" },
         };
         inline for (oci_help_cases) |case| {
-            const global_leaf_help = b.addRunArtifact(wabt_exe);
+            const global_leaf_help = b.addRunArtifact(zabt_exe);
             global_leaf_help.addArgs(&.{ "help", "oci", case[0] });
             global_leaf_help.expectExitCode(0);
             global_leaf_help.expectStdOutMatch(case[1]);
@@ -438,7 +438,7 @@ pub fn build(b: *std.Build) void {
             test_step.dependOn(&global_leaf_help.step);
             oci_cli_test_step.dependOn(&global_leaf_help.step);
 
-            const local_leaf_help = b.addRunArtifact(wabt_exe);
+            const local_leaf_help = b.addRunArtifact(zabt_exe);
             local_leaf_help.addArgs(&.{ "oci", "help", case[0] });
             local_leaf_help.expectExitCode(0);
             local_leaf_help.expectStdOutMatch(case[1]);
@@ -446,7 +446,7 @@ pub fn build(b: *std.Build) void {
             test_step.dependOn(&local_leaf_help.step);
             oci_cli_test_step.dependOn(&local_leaf_help.step);
 
-            const positional_leaf_help = b.addRunArtifact(wabt_exe);
+            const positional_leaf_help = b.addRunArtifact(zabt_exe);
             positional_leaf_help.addArgs(&.{ "oci", case[0], "help" });
             positional_leaf_help.expectExitCode(0);
             positional_leaf_help.expectStdOutMatch(case[1]);
@@ -454,14 +454,14 @@ pub fn build(b: *std.Build) void {
             test_step.dependOn(&positional_leaf_help.step);
             oci_cli_test_step.dependOn(&positional_leaf_help.step);
 
-            const dash_h = b.addRunArtifact(wabt_exe);
+            const dash_h = b.addRunArtifact(zabt_exe);
             dash_h.addArgs(&.{ "oci", case[0], "-h" });
             dash_h.expectExitCode(1);
             dash_h.expectStdOutEqual("");
             test_step.dependOn(&dash_h.step);
             oci_cli_test_step.dependOn(&dash_h.step);
 
-            const dash_help = b.addRunArtifact(wabt_exe);
+            const dash_help = b.addRunArtifact(zabt_exe);
             dash_help.addArgs(&.{ "oci", case[0], "--help" });
             dash_help.expectExitCode(1);
             dash_help.expectStdOutEqual("");
@@ -492,7 +492,7 @@ pub fn build(b: *std.Build) void {
         );
         const layout_directory = oci_layout_fixture.getDirectory();
 
-        const layout_resolve = b.addRunArtifact(wabt_exe);
+        const layout_resolve = b.addRunArtifact(zabt_exe);
         layout_resolve.addArgs(&.{ "oci", "resolve" });
         layout_resolve.addDecoratedDirectoryArg(
             "oci:",
@@ -507,7 +507,7 @@ pub fn build(b: *std.Build) void {
         test_step.dependOn(&layout_resolve.step);
         oci_cli_test_step.dependOn(&layout_resolve.step);
 
-        const layout_inspect = b.addRunArtifact(wabt_exe);
+        const layout_inspect = b.addRunArtifact(zabt_exe);
         layout_inspect.addArgs(&.{ "oci", "inspect" });
         layout_inspect.addDecoratedDirectoryArg(
             "oci:",
@@ -515,13 +515,13 @@ pub fn build(b: *std.Build) void {
             ":smoke",
         );
         layout_inspect.expectExitCode(0);
-        layout_inspect.expectStdOutMatch("\"schema\":\"wabt.oci.inspect\"");
+        layout_inspect.expectStdOutMatch("\"schema\":\"zabt.oci.inspect\"");
         layout_inspect.expectStdOutMatch("\"profile\":\"oci-1.1\"");
         layout_inspect.expectStdErrEqual("");
         test_step.dependOn(&layout_inspect.step);
         oci_cli_test_step.dependOn(&layout_inspect.step);
 
-        const layout_pull = b.addRunArtifact(wabt_exe);
+        const layout_pull = b.addRunArtifact(zabt_exe);
         layout_pull.addArgs(&.{ "oci", "pull" });
         layout_pull.addDecoratedDirectoryArg(
             "oci:",
@@ -536,7 +536,7 @@ pub fn build(b: *std.Build) void {
         test_step.dependOn(&layout_pull.step);
         oci_cli_test_step.dependOn(&layout_pull.step);
 
-        const layout_copy = b.addRunArtifact(wabt_exe);
+        const layout_copy = b.addRunArtifact(zabt_exe);
         layout_copy.addArgs(&.{ "oci", "copy" });
         layout_copy.addDecoratedDirectoryArg(
             "oci:",
@@ -555,7 +555,7 @@ pub fn build(b: *std.Build) void {
         test_step.dependOn(&layout_copy.step);
         oci_cli_test_step.dependOn(&layout_copy.step);
 
-        const copied_layout_resolve = b.addRunArtifact(wabt_exe);
+        const copied_layout_resolve = b.addRunArtifact(zabt_exe);
         copied_layout_resolve.addArgs(&.{ "oci", "resolve" });
         copied_layout_resolve.addPrefixedDirectoryArg(
             "oci:",
@@ -575,36 +575,36 @@ pub fn build(b: *std.Build) void {
         }{
             .{
                 .args = &.{ "oci", "push", "registry.example/team/app", "app.wasm" },
-                .diagnostic = "error: wabt oci push: MissingSelection\n",
+                .diagnostic = "error: zabt oci push: MissingSelection\n",
             },
             .{
                 .args = &.{ "oci", "pull", "registry.example/team/app:tag", "-o", "out/" },
-                .diagnostic = "error: wabt oci pull: InvalidOutputFile\n",
+                .diagnostic = "error: zabt oci pull: InvalidOutputFile\n",
             },
             .{
                 .args = &.{
                     "oci",                "copy",      "oci:source", "oci:destination",
                     "--source-auth-file", "auth.json",
                 },
-                .diagnostic = "error: wabt oci copy: RegistryOptionForLayout\n",
+                .diagnostic = "error: zabt oci copy: RegistryOptionForLayout\n",
             },
             .{
                 .args = &.{
                     "oci",        "resolve",                  "registry.example/team/app:tag",
                     "--password", "DO_NOT_PRINT_THIS_SECRET",
                 },
-                .diagnostic = "error: wabt oci resolve: PlaintextSecretOption\n",
+                .diagnostic = "error: zabt oci resolve: PlaintextSecretOption\n",
             },
             .{
                 .args = &.{
                     "oci",        "inspect", "registry.example/team/app:tag",
                     "--deadline", "0s",
                 },
-                .diagnostic = "error: wabt oci inspect: InvalidDuration\n",
+                .diagnostic = "error: zabt oci inspect: InvalidDuration\n",
             },
         };
         inline for (oci_invalid_cases) |case| {
-            const invalid = b.addRunArtifact(wabt_exe);
+            const invalid = b.addRunArtifact(zabt_exe);
             invalid.addArgs(case.args);
             invalid.expectExitCode(1);
             invalid.expectStdOutEqual("");
@@ -620,7 +620,7 @@ pub fn build(b: *std.Build) void {
             &.{ "component", "push" },
         };
         inline for (oci_aliases) |case| {
-            const rejected = b.addRunArtifact(wabt_exe);
+            const rejected = b.addRunArtifact(zabt_exe);
             rejected.addArgs(case);
             rejected.expectExitCode(1);
             rejected.expectStdOutEqual("");
@@ -629,11 +629,11 @@ pub fn build(b: *std.Build) void {
         }
 
         const global_nested_help_cases = [_][3][]const u8{
-            .{ "text", "parse", "Usage: wabt text parse [options] <file.wat>" },
-            .{ "module", "validate", "Usage: wabt module validate [options] <file.wasm>" },
+            .{ "text", "parse", "Usage: zabt text parse [options] <file.wat>" },
+            .{ "module", "validate", "Usage: zabt module validate [options] <file.wasm>" },
         };
         inline for (global_nested_help_cases) |c| {
-            const nested_help = b.addRunArtifact(wabt_exe);
+            const nested_help = b.addRunArtifact(zabt_exe);
             nested_help.addArgs(&.{ "help", c[0], c[1] });
             nested_help.expectExitCode(0);
             nested_help.expectStdOutMatch(c[2]);
@@ -641,17 +641,17 @@ pub fn build(b: *std.Build) void {
             nested_help.expectStdOutMatch("--enable-wide-arithmetic");
             test_step.dependOn(&nested_help.step);
 
-            const invalid_nested_help = b.addRunArtifact(wabt_exe);
+            const invalid_nested_help = b.addRunArtifact(zabt_exe);
             invalid_nested_help.addArgs(&.{ "help", c[0], "not-a-real-verb" });
             invalid_nested_help.expectExitCode(1);
             invalid_nested_help.expectStdErrMatch(b.fmt("error: unknown {s} verb 'not-a-real-verb'", .{c[0]}));
             test_step.dependOn(&invalid_nested_help.step);
         }
 
-        const subject_local_nested_help = b.addRunArtifact(wabt_exe);
+        const subject_local_nested_help = b.addRunArtifact(zabt_exe);
         subject_local_nested_help.addArgs(&.{ "text", "help", "parse" });
         subject_local_nested_help.expectExitCode(0);
-        subject_local_nested_help.expectStdOutMatch("Usage: wabt text parse [options] <file.wat>");
+        subject_local_nested_help.expectStdOutMatch("Usage: zabt text parse [options] <file.wat>");
         subject_local_nested_help.expectStdOutMatch("--features <selectors>");
         subject_local_nested_help.expectStdOutMatch("--enable-wide-arithmetic");
         test_step.dependOn(&subject_local_nested_help.step);
@@ -666,7 +666,7 @@ pub fn build(b: *std.Build) void {
             "(module (memory 0 (pagesize 1)))\n",
         );
 
-        const parse_wide_alias = b.addRunArtifact(wabt_exe);
+        const parse_wide_alias = b.addRunArtifact(zabt_exe);
         parse_wide_alias.addArgs(&.{ "text", "parse", "--enable-wide-arithmetic" });
         parse_wide_alias.addFileArg(wide_wat);
         parse_wide_alias.addArg("-o");
@@ -674,7 +674,7 @@ pub fn build(b: *std.Build) void {
         parse_wide_alias.expectExitCode(0);
         test_step.dependOn(&parse_wide_alias.step);
 
-        const parse_wide_alias_after_selector = b.addRunArtifact(wabt_exe);
+        const parse_wide_alias_after_selector = b.addRunArtifact(zabt_exe);
         parse_wide_alias_after_selector.addArgs(&.{
             "text", "parse", "--features=-all,multi-value", "--enable-wide-arithmetic",
         });
@@ -684,7 +684,7 @@ pub fn build(b: *std.Build) void {
         parse_wide_alias_after_selector.expectExitCode(0);
         test_step.dependOn(&parse_wide_alias_after_selector.step);
 
-        const parse_wide_selector_after_alias = b.addRunArtifact(wabt_exe);
+        const parse_wide_selector_after_alias = b.addRunArtifact(zabt_exe);
         parse_wide_selector_after_alias.addArgs(&.{
             "text", "parse", "--enable-wide-arithmetic", "--features=-wide-arithmetic",
         });
@@ -694,7 +694,7 @@ pub fn build(b: *std.Build) void {
         parse_wide_selector_after_alias.expectStdErrMatch("error.UnsupportedOpcode");
         test_step.dependOn(&parse_wide_selector_after_alias.step);
 
-        const parse_custom_page_alias = b.addRunArtifact(wabt_exe);
+        const parse_custom_page_alias = b.addRunArtifact(zabt_exe);
         parse_custom_page_alias.addArgs(&.{ "text", "parse", "--enable-custom-page-sizes" });
         parse_custom_page_alias.addFileArg(custom_page_wat);
         parse_custom_page_alias.addArg("-o");
@@ -702,7 +702,7 @@ pub fn build(b: *std.Build) void {
         parse_custom_page_alias.expectExitCode(0);
         test_step.dependOn(&parse_custom_page_alias.step);
 
-        const parse_custom_page_selector_after_alias = b.addRunArtifact(wabt_exe);
+        const parse_custom_page_selector_after_alias = b.addRunArtifact(zabt_exe);
         parse_custom_page_selector_after_alias.addArgs(&.{
             "text", "parse", "--enable-custom-page-sizes", "--features=-custom-page-sizes",
         });
@@ -712,13 +712,13 @@ pub fn build(b: *std.Build) void {
         parse_custom_page_selector_after_alias.expectStdErrMatch("error.InvalidLimits");
         test_step.dependOn(&parse_custom_page_selector_after_alias.step);
 
-        const validate_wide_alias = b.addRunArtifact(wabt_exe);
+        const validate_wide_alias = b.addRunArtifact(zabt_exe);
         validate_wide_alias.addArgs(&.{ "module", "validate", "--enable-wide-arithmetic" });
         validate_wide_alias.addFileArg(wide_wasm);
         validate_wide_alias.expectExitCode(0);
         test_step.dependOn(&validate_wide_alias.step);
 
-        const validate_wide_selector_after_alias = b.addRunArtifact(wabt_exe);
+        const validate_wide_selector_after_alias = b.addRunArtifact(zabt_exe);
         validate_wide_selector_after_alias.addArgs(&.{
             "module", "validate", "--enable-wide-arithmetic", "--features=-wide-arithmetic",
         });
@@ -727,13 +727,13 @@ pub fn build(b: *std.Build) void {
         validate_wide_selector_after_alias.expectStdErrMatch("error.UnsupportedOpcode");
         test_step.dependOn(&validate_wide_selector_after_alias.step);
 
-        const validate_custom_page_alias = b.addRunArtifact(wabt_exe);
+        const validate_custom_page_alias = b.addRunArtifact(zabt_exe);
         validate_custom_page_alias.addArgs(&.{ "module", "validate", "--enable-custom-page-sizes" });
         validate_custom_page_alias.addFileArg(custom_page_wasm);
         validate_custom_page_alias.expectExitCode(0);
         test_step.dependOn(&validate_custom_page_alias.step);
 
-        const validate_custom_page_selector_after_alias = b.addRunArtifact(wabt_exe);
+        const validate_custom_page_selector_after_alias = b.addRunArtifact(zabt_exe);
         validate_custom_page_selector_after_alias.addArgs(&.{
             "module", "validate", "--enable-custom-page-sizes", "--features=-custom-page-sizes",
         });
@@ -742,32 +742,32 @@ pub fn build(b: *std.Build) void {
         validate_custom_page_selector_after_alias.expectStdErrMatch("error.InvalidLimits");
         test_step.dependOn(&validate_custom_page_selector_after_alias.step);
 
-        const wabt_no_subcmd = b.addRunArtifact(wabt_exe);
-        wabt_no_subcmd.expectExitCode(1);
-        test_step.dependOn(&wabt_no_subcmd.step);
+        const zabt_no_subcmd = b.addRunArtifact(zabt_exe);
+        zabt_no_subcmd.expectExitCode(1);
+        test_step.dependOn(&zabt_no_subcmd.step);
 
-        const wabt_unknown = b.addRunArtifact(wabt_exe);
-        wabt_unknown.addArg("not-a-real-subcommand");
-        wabt_unknown.expectExitCode(1);
-        test_step.dependOn(&wabt_unknown.step);
+        const zabt_unknown = b.addRunArtifact(zabt_exe);
+        zabt_unknown.addArg("not-a-real-subcommand");
+        zabt_unknown.expectExitCode(1);
+        test_step.dependOn(&zabt_unknown.step);
 
-        // #232 — `wabt component objdump <component>` exits 0 and
-        // produces the expected summary header; `wabt module objdump`
+        // #232 — `zabt component objdump <component>` exits 0 and
+        // produces the expected summary header; `zabt module objdump`
         // rejects the component preamble with the redirect message
         // (and non-zero exit) instead of `error.InvalidVersion`.
-        const objdump_ok = b.addRunArtifact(wabt_exe);
+        const objdump_ok = b.addRunArtifact(zabt_exe);
         objdump_ok.addArgs(&.{ "component", "objdump", "src/component/fixtures/stdio-echo.wasm" });
         objdump_ok.expectExitCode(0);
-        objdump_ok.expectStdOutMatch("wabt component objdump:");
+        objdump_ok.expectStdOutMatch("zabt component objdump:");
         objdump_ok.expectStdOutMatch("Section order:");
         objdump_ok.expectStdOutMatch("Core modules:");
         objdump_ok.expectStdOutMatch("Component imports:");
         test_step.dependOn(&objdump_ok.step);
 
-        const module_objdump_redirect = b.addRunArtifact(wabt_exe);
+        const module_objdump_redirect = b.addRunArtifact(zabt_exe);
         module_objdump_redirect.addArgs(&.{ "module", "objdump", "src/component/fixtures/stdio-echo.wasm" });
         module_objdump_redirect.expectExitCode(1);
-        module_objdump_redirect.expectStdErrMatch("wabt component objdump");
+        module_objdump_redirect.expectStdErrMatch("zabt component objdump");
         test_step.dependOn(&module_objdump_redirect.step);
 
         // ── #185: leaf `help` subword + rejected -h / --help flags ──
@@ -776,7 +776,7 @@ pub fn build(b: *std.Build) void {
         // form must exit 0; the legacy `-h` / `--help` flags must be
         // rejected as unknown options (exit non-zero). Mirrors the
         // top-level `parseSubcommand` test assertions in
-        // `src/tools/wabt.zig` at the verb tier.
+        // `src/tools/zabt.zig` at the verb tier.
         const help_cases = [_][3][]const u8{
             .{ "text", "parse", "<input.wat>" },
             .{ "module", "validate", "<input.wasm>" },
@@ -787,65 +787,65 @@ pub fn build(b: *std.Build) void {
             const subject = c[0];
             const verb = c[1];
 
-            // `wabt <subject> <verb> help` → exit 0.
-            const ok = b.addRunArtifact(wabt_exe);
+            // `zabt <subject> <verb> help` → exit 0.
+            const ok = b.addRunArtifact(zabt_exe);
             ok.addArgs(&.{ subject, verb, "help" });
             ok.expectExitCode(0);
             test_step.dependOn(&ok.step);
 
-            // `wabt <subject> <verb> -h` → exit non-zero (the flag is
+            // `zabt <subject> <verb> -h` → exit non-zero (the flag is
             // no longer recognised; the leaf falls through to its
             // existing unknown-option / missing-input error path).
-            const dash_h = b.addRunArtifact(wabt_exe);
+            const dash_h = b.addRunArtifact(zabt_exe);
             dash_h.addArgs(&.{ subject, verb, "-h" });
             dash_h.expectExitCode(1);
             test_step.dependOn(&dash_h.step);
 
-            // `wabt <subject> <verb> --help` → exit non-zero, same
+            // `zabt <subject> <verb> --help` → exit non-zero, same
             // reasoning as above.
-            const dash_help = b.addRunArtifact(wabt_exe);
+            const dash_help = b.addRunArtifact(zabt_exe);
             dash_help.addArgs(&.{ subject, verb, "--help" });
             dash_help.expectExitCode(1);
             test_step.dependOn(&dash_help.step);
         }
 
-        // ── #492: `wabt module optimize` CLI smoke assertions ─────────
-        const optimize_help_header = "Usage: wabt module optimize [options] <file.wasm> -o <output.wasm>";
+        // ── #492: `zabt module optimize` CLI smoke assertions ─────────
+        const optimize_help_header = "Usage: zabt module optimize [options] <file.wasm> -o <output.wasm>";
 
-        const optimize_global_help = b.addRunArtifact(wabt_exe);
+        const optimize_global_help = b.addRunArtifact(zabt_exe);
         optimize_global_help.addArgs(&.{ "help", "module", "optimize" });
         optimize_global_help.expectExitCode(0);
         optimize_global_help.expectStdOutMatch(optimize_help_header);
         optimize_global_help.expectStdErrEqual("");
         test_step.dependOn(&optimize_global_help.step);
 
-        const optimize_subject_help = b.addRunArtifact(wabt_exe);
+        const optimize_subject_help = b.addRunArtifact(zabt_exe);
         optimize_subject_help.addArgs(&.{ "module", "help", "optimize" });
         optimize_subject_help.expectExitCode(0);
         optimize_subject_help.expectStdOutMatch(optimize_help_header);
         optimize_subject_help.expectStdErrEqual("");
         test_step.dependOn(&optimize_subject_help.step);
 
-        const optimize_leaf_help = b.addRunArtifact(wabt_exe);
+        const optimize_leaf_help = b.addRunArtifact(zabt_exe);
         optimize_leaf_help.addArgs(&.{ "module", "optimize", "help" });
         optimize_leaf_help.expectExitCode(0);
         optimize_leaf_help.expectStdOutMatch(optimize_help_header);
         optimize_leaf_help.expectStdErrEqual("");
         test_step.dependOn(&optimize_leaf_help.step);
 
-        const optimize_dash_h = b.addRunArtifact(wabt_exe);
+        const optimize_dash_h = b.addRunArtifact(zabt_exe);
         optimize_dash_h.addArgs(&.{ "module", "optimize", "-h" });
         optimize_dash_h.expectExitCode(1);
         optimize_dash_h.expectStdOutEqual("");
         test_step.dependOn(&optimize_dash_h.step);
 
-        const optimize_dash_help = b.addRunArtifact(wabt_exe);
+        const optimize_dash_help = b.addRunArtifact(zabt_exe);
         optimize_dash_help.addArgs(&.{ "module", "optimize", "--help" });
         optimize_dash_help.expectExitCode(1);
         optimize_dash_help.expectStdOutEqual("");
         test_step.dependOn(&optimize_dash_help.step);
 
-        const optimize_missing_output = b.addRunArtifact(wabt_exe);
+        const optimize_missing_output = b.addRunArtifact(zabt_exe);
         optimize_missing_output.addArgs(&.{ "module", "optimize", "input.wasm" });
         optimize_missing_output.expectExitCode(1);
         optimize_missing_output.expectStdOutEqual("");
@@ -856,7 +856,7 @@ pub fn build(b: *std.Build) void {
             "optimize-smoke.wat",
             "(module (func (export \"add\") (result i32) (i32.add (i32.const 20) (i32.const 22))) (func (result i32) (i32.const 99)))\n",
         );
-        const parse_optimize_fixture = b.addRunArtifact(wabt_exe);
+        const parse_optimize_fixture = b.addRunArtifact(zabt_exe);
         parse_optimize_fixture.addArgs(&.{ "text", "parse" });
         parse_optimize_fixture.addFileArg(optimize_fixture_wat);
         parse_optimize_fixture.addArg("-o");
@@ -864,7 +864,7 @@ pub fn build(b: *std.Build) void {
         parse_optimize_fixture.expectExitCode(0);
         test_step.dependOn(&parse_optimize_fixture.step);
 
-        const run_optimize_smoke = b.addRunArtifact(wabt_exe);
+        const run_optimize_smoke = b.addRunArtifact(zabt_exe);
         run_optimize_smoke.addArgs(&.{ "module", "optimize" });
         run_optimize_smoke.addFileArg(optimize_fixture_wasm);
         run_optimize_smoke.addArg("-o");
@@ -874,7 +874,7 @@ pub fn build(b: *std.Build) void {
         run_optimize_smoke.expectStdErrEqual("");
         test_step.dependOn(&run_optimize_smoke.step);
 
-        const validate_optimized_smoke = b.addRunArtifact(wabt_exe);
+        const validate_optimized_smoke = b.addRunArtifact(zabt_exe);
         validate_optimized_smoke.addArgs(&.{ "module", "validate" });
         validate_optimized_smoke.addFileArg(optimized_smoke_wasm);
         validate_optimized_smoke.expectExitCode(0);
@@ -882,8 +882,8 @@ pub fn build(b: *std.Build) void {
     }
 
     // ── WASI Preview 3 conformance gate (#267 Phase 3) ────────────────
-    // wabt is a toolkit, not a runtime: this gate drives the hand-authored
-    // `tests/p3/*.wat` guests through `wabt component new`, then validates
+    // zabt is a toolkit, not a runtime: this gate drives the hand-authored
+    // `tests/p3/*.wat` guests through `zabt component new`, then validates
     // each produced component on upstream Wasmtime (resolved from the
     // `WASMTIME` env var; needs P3 feature flags, e.g. wasmtime >= 46). Not
     // wired into the default `test` aggregate — it requires an external
@@ -904,26 +904,26 @@ pub fn build(b: *std.Build) void {
         "tests/p3",
         "--skip",
         "tests/p3-conformance-skip.json",
-        "--wabt",
+        "--zabt",
     });
-    p3_runner.addArtifactArg(wabt_exe);
+    p3_runner.addArtifactArg(zabt_exe);
     // CI installs a pinned Wasmtime and sets this so a missing/broken
     // Wasmtime is a hard failure rather than a silent skip.
     if (p3_require_wasmtime) p3_runner.addArg("--require-wasmtime");
     p3_runner.addPassthruArgs();
     const p3_step = b.step(
         "p3-conformance",
-        "Validate wabt-produced P3 components against Wasmtime (set WASMTIME)",
+        "Validate zabt-produced P3 components against Wasmtime (set WASMTIME)",
     );
     p3_step.dependOn(&p3_runner.step);
 
     // ── WASI Preview 3 component decode gate (#267 Phase 4) ────────────
-    // Where `p3-conformance` validates that the components wabt *produces*
+    // Where `p3-conformance` validates that the components zabt *produces*
     // from hand-authored single-built-in fixtures are accepted by Wasmtime
     // (`wasmtime compile`), this gate runs the other direction: it feeds
-    // wabt the **real-world** `wasm32-wasip3` components from the upstream
-    // WASI testsuite (vendored at `tests/wasi-testsuite`) and requires wabt's
-    // component loader to decode every one (`wabt component objdump`). wabt is
+    // zabt the **real-world** `wasm32-wasip3` components from the upstream
+    // WASI testsuite (vendored at `tests/wasi-testsuite`) and requires zabt's
+    // component loader to decode every one (`zabt component objdump`). zabt is
     // a toolkit, not a runtime, so this is the loader-parity analog of the
     // wamr project's wasip3 runtime gate. Not in the default `test` aggregate
     // (needs the testsuite submodule); skips cleanly when the suite isn't
@@ -940,14 +940,14 @@ pub fn build(b: *std.Build) void {
     wasip3_runner.addArgs(&.{
         "--skip",
         "tests/wasi-p3-testsuite-skip.json",
-        "--wabt",
+        "--zabt",
     });
-    wasip3_runner.addArtifactArg(wabt_exe);
+    wasip3_runner.addArtifactArg(zabt_exe);
     if (wasip3_require_suite) wasip3_runner.addArg("--require-suite");
     wasip3_runner.addPassthruArgs();
     const wasip3_step = b.step(
         "wasi-p3-testsuite",
-        "Decode + byte-identical round-trip upstream wasm32-wasip3 components with wabt",
+        "Decode + byte-identical round-trip upstream wasm32-wasip3 components with zabt",
     );
     wasip3_step.dependOn(&wasip3_runner.step);
 
@@ -961,13 +961,13 @@ pub fn build(b: *std.Build) void {
         }),
     });
     const optimize_runner = b.addRunArtifact(optimize_runner_exe);
-    optimize_runner.addArg("--wabt");
-    optimize_runner.addArtifactArg(wabt_exe);
+    optimize_runner.addArg("--zabt");
+    optimize_runner.addArtifactArg(zabt_exe);
     if (optimize_require_wasmtime) optimize_runner.addArg("--require-wasmtime");
     optimize_runner.addPassthruArgs();
     const optimize_regression_step = b.step(
         "optimize-regression",
-        "Run wabt module optimize runtime regression suite against Wasmtime (set WASMTIME)",
+        "Run zabt module optimize runtime regression suite against Wasmtime (set WASMTIME)",
     );
     optimize_regression_step.dependOn(&optimize_runner.step);
 

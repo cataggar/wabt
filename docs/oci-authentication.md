@@ -7,15 +7,15 @@ are accepted only as a bounded line on standard input through
 Copy endpoints use independent `--source-*` and `--destination-*` policies and
 read a requested source secret before a requested destination secret.
 
-WABT's OCI authentication module is a pure library policy layer. Importing or
-testing `wabt.oci.auth` does not inspect the environment, read files, spawn
+Zabt's OCI authentication module is a pure library policy layer. Importing or
+testing `zabt.oci.auth` does not inspect the environment, read files, spawn
 credential helpers, access a registry, or acquire a token. Callers must invoke
 credential resolution and provide its environment, filesystem, process, clock,
 and token-acquisition boundaries explicitly.
 
 ## Registry HTTP endpoint policy
 
-`wabt.oci.registry_http` implements the endpoint and HTTP policy used by later
+`zabt.oci.registry_http` implements the endpoint and HTTP policy used by later
 registry operations; it does not expose registry commands or manifest, tag,
 blob, upload, or profile APIs.
 
@@ -58,7 +58,7 @@ other ambient credential discovery.
 
 ## Registry source behavior
 
-`wabt.oci.registry.Source` is bound to one normalized registry authority and
+`zabt.oci.registry.Source` is bound to one normalized registry authority and
 repository. Construction applies the explicit `CredentialPolicy` once and
 owns an independent HTTP client, authorization value, bearer-token cache, and
 redacted diagnostic slot. The injected initialization path validates endpoint
@@ -106,7 +106,7 @@ retained.
 
 ## Registry destination upload and publication behavior
 
-`wabt.oci.registry.Destination` is initialized from one normalized repository
+`zabt.oci.registry.Destination` is initialized from one normalized repository
 and an explicit tag. Selector-less and digest-only destinations are rejected
 before credential resolution or network activity. A destination owns a client,
 credential policy, authentication context, token cache, additional-CA policy,
@@ -281,7 +281,7 @@ docker-credential-<validated-name> get
 ```
 
 The registry lookup key is sent on standard input with a newline. Registry
-values and secrets are never placed in arguments. WABT never invokes `store`,
+values and secrets are never placed in arguments. Zabt never invokes `store`,
 `erase`, or `list`.
 
 Helper names, input, stdout, stderr, and duration are bounded. The process

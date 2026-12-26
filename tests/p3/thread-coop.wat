@@ -1,4 +1,4 @@
-;; WASI 0.3.3 cooperative threading built-ins via wabt's `[thread]` + `[context]` slot 1.
+;; WASI 0.3.3 cooperative threading built-ins via zabt's `[thread]` + `[context]` slot 1.
 (module
   (import "[task-return]local:p/run@0.1.0#run" "task-return" (func $task_return (param i32)))
   (import "[context]" "get-i32-0" (func $ctx_get_0 (result i32)))

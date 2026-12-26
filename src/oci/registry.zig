@@ -4047,7 +4047,7 @@ fn createUniqueTempFile(
         const suffix = std.fmt.bytesToHex(random, .lower);
         const name = try std.fmt.allocPrint(
             allocator,
-            ".wabt-oci-{s}-{s}.tmp",
+            ".zabt-oci-{s}-{s}.tmp",
             .{ kind, suffix },
         );
         const file = dir.createFile(io, name, .{

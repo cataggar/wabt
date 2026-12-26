@@ -1,11 +1,11 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const options = @import("oci_options.zig");
 const output = @import("oci_output.zig");
 const runtime_mod = @import("oci_runtime.zig");
 
 pub const usage =
-    "Usage: wabt oci resolve REF [options]\n" ++
+    "Usage: zabt oci resolve REF [options]\n" ++
     "\n" ++
     "Resolve a registry tag/digest or selected/unambiguous OCI layout root.\n" ++
     "The default output is one canonical immutable reference.\n" ++
@@ -16,12 +16,12 @@ pub const usage =
 
 pub const Options = struct {
     reference_text: []const u8,
-    reference: wabt.oci.Reference,
+    reference: zabt.oci.Reference,
     json: bool = false,
     endpoint: ?options.EndpointOptions,
 };
 
-pub const Error = options.Error || wabt.oci.reference.Error ||
+pub const Error = options.Error || zabt.oci.reference.Error ||
     output.ExecutionError || error{
     MissingReference,
     UnexpectedArgument,
@@ -53,7 +53,7 @@ pub fn parseArgs(args: []const []const u8) Error!Options {
     }
 
     const requested = reference_text orelse return error.MissingReference;
-    const parsed = try wabt.oci.parseReference(requested, .source);
+    const parsed = try zabt.oci.parseReference(requested, .source);
     return .{
         .reference_text = requested,
         .reference = parsed,
@@ -86,7 +86,7 @@ pub fn execute(
             );
         },
         .layout => |reference| {
-            var source = wabt.oci.LayoutSource.init(
+            var source = zabt.oci.LayoutSource.init(
                 runtime.io,
                 runtime.allocator,
                 reference.path,
@@ -115,7 +115,7 @@ fn emit(
     runtime: *runtime_mod.Runtime,
     original: []const u8,
     canonical: []const u8,
-    descriptor: wabt.oci.Descriptor,
+    descriptor: zabt.oci.Descriptor,
     json: bool,
 ) output.ExecutionError!void {
     const kind = documentKind(descriptor.mediaType);
@@ -143,7 +143,7 @@ fn emit(
 }
 
 fn documentKind(media_type: []const u8) []const u8 {
-    const class = wabt.oci.classifyMediaType(media_type);
+    const class = zabt.oci.classifyMediaType(media_type);
     if (class.isManifest()) return "manifest";
     if (class.isIndex()) return "index";
     return "unknown";

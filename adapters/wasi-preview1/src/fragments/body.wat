@@ -36,7 +36,7 @@
 
   ;; `wasi:cli/terminal-{stdin,stdout,stderr}.get-terminal-<n>() ->
   ;; option<own<terminal-{input,output}>>` backing the preview1
-  ;; `fd_fdstat_get` stdio terminal probe (cataggar/wabt#179). The
+  ;; `fd_fdstat_get` stdio terminal probe (wazig-dev/zabt#179). The
   ;; canon-ABI lowers `option<own<R>>` to an 8-byte ret-area:
   ;;   offset 0: u8 tag (0 = None, 1 = Some) + 3 bytes pad
   ;;   offset 4: u32 resource-handle index (defined when tag == 1)
@@ -226,7 +226,7 @@
   ;; at offset 1 (preview2 `descriptor-type` enum ordinal on
   ;; tag=0, `error-code` enum ordinal on tag=1). The adapter
   ;; converts the OK payload via `$preview1_filetype_from_descriptor_type`
-  ;; (cataggar/wabt#179).
+  ;; (wazig-dev/zabt#179).
   (import "wasi:filesystem/types@0.2.6"
     "[method]descriptor.get-type"
     (func $descriptor_get_type (type $descriptor_void_sig)))
@@ -237,14 +237,14 @@
   ;; u8 at 1 (preview2 `descriptor-flags` bitmap on tag=0; the
   ;; flag set has 6 bits so packs into a single byte). The
   ;; adapter extracts preview1 `fs_flags` via
-  ;; `$preview1_fs_flags_from_descriptor_flags` (cataggar/wabt#179).
+  ;; `$preview1_fs_flags_from_descriptor_flags` (wazig-dev/zabt#179).
   (import "wasi:filesystem/types@0.2.6"
     "[method]descriptor.get-flags"
     (func $descriptor_get_flags (type $descriptor_void_sig)))
 
   ;; `[method]descriptor.advise(self, offset: u64, length: u64,
   ;; advice: advice) -> result<_, error-code>` backing preview1
-  ;; `fd_advise` (cataggar/wabt#180). 8-byte ret-area for the
+  ;; `fd_advise` (wazig-dev/zabt#180). 8-byte ret-area for the
   ;; result; preview1's `__wasi_advice_t` ordinals align byte-for-
   ;; byte with the preview2 `advice` enum so the adapter forwards
   ;; the value unchanged after a `> 5` bounds check.
@@ -254,7 +254,7 @@
 
   ;; `[method]descriptor.readlink-at(self, path: string) ->
   ;; result<string, error-code>` backing preview1 `path_readlink`
-  ;; (cataggar/wabt#180). 12-byte ret-area: tag u8 + 3 pad + payload
+  ;; (wazig-dev/zabt#180). 12-byte ret-area: tag u8 + 3 pad + payload
   ;; (string {ptr i32, len i32} on ok; error-code u8 on err). The
   ;; canon-lifted string lands in the adapter's bump arena via
   ;; the import-alloc state machine (mode 2); the adapter then
@@ -383,7 +383,7 @@
   (global $stdout_handle (mut i32) (i32.const -1))
   (global $stderr_handle (mut i32) (i32.const -1))
 
-  ;; Stdio tty-probe cache for `fd_fdstat_get` (cataggar/wabt#179).
+  ;; Stdio tty-probe cache for `fd_fdstat_get` (wazig-dev/zabt#179).
   ;; Each fd 0 / 1 / 2 gets a pair:
   ;;   `<fd>_is_tty_cached` — 0 until the first probe, then 1.
   ;;   `<fd>_is_tty`        — populated by the probe, 1 if Some, 0
@@ -579,11 +579,11 @@
   ;; preview1 `poll_oneoff(in_ptr, out_ptr, nsubscriptions,
   ;;                        nevents_ptr) -> errno`.
   ;;
-  ;; **MVP ENOSYS=52 stub** (cataggar/wabt#208). wasi-libc and
+  ;; **MVP ENOSYS=52 stub** (wazig-dev/zabt#208). wasi-libc and
   ;; Zig's stdlib pull `poll_oneoff` into standard startup imports
   ;; (Zig declares it for `std.Io.Threaded` sleeps / I/O readiness),
   ;; so embeds that don't actively call it would otherwise be
-  ;; blocked at `wabt component new` time with
+  ;; blocked at `zabt component new` time with
   ;; `MissingRequiredExport` from `gc.run`'s required-export
   ;; seeding. A real lift would:
   ;;
@@ -650,7 +650,7 @@
   ;; subsequent call is a pure read. Used by `$fd_fdstat_get` to
   ;; report `__WASI_FILETYPE_CHARACTER_DEVICE` for tty stdin
   ;; vs `__WASI_FILETYPE_UNKNOWN` for redirected stdin
-  ;; (cataggar/wabt#179).
+  ;; (wazig-dev/zabt#179).
   ;;
   ;; ret-area layout for `option<own<terminal-input>>` (8 bytes,
   ;; align 4):
@@ -1060,7 +1060,7 @@
   ;; preview1 errno on failure (in which case `*out_handle_ptr` is
   ;; untouched).
   ;;
-  ;; Multi-output via out-pointers because wabt's validator
+  ;; Multi-output via out-pointers because zabt's validator
   ;; currently rejects multi-result function signatures (see the
   ;; memory note from the #171 clocks work).
   ;;
@@ -1077,7 +1077,7 @@
   ;; preview1 errno on failure (in which case the out-pointers are
   ;; untouched).
   ;;
-  ;; Multi-output via out-pointers because wabt's validator
+  ;; Multi-output via out-pointers because zabt's validator
   ;; currently rejects multi-result function signatures (see the
   ;; memory note from the #171 clocks work).
   ;;
@@ -2067,7 +2067,7 @@
   ;;     `FD_READ`/`FD_WRITE` regardless of tty-ness (wasi-libc
   ;;     gates `read()` / `write()` on the rights bits even on
   ;;     redirected stdio). Matches wasmtime reference adapter
-  ;;     behavior. Tracked under cataggar/wabt#179.
+  ;;     behavior. Tracked under wazig-dev/zabt#179.
   ;;
   ;;   fd ≥ 3 (user fd) — resolve fd → descriptor handle via
   ;;     `$resolve_fd_handle`; call
@@ -2218,7 +2218,7 @@
   ;; is the principled choice: wasi-libc routes the error to
   ;; `fcntl(F_SETFL)`'s errno and the program decides what to do.
   ;;
-  ;; Decided as part of cataggar/wabt#179; revisit if preview2
+  ;; Decided as part of wazig-dev/zabt#179; revisit if preview2
   ;; grows mutator support for descriptor-flags.
   (func $fd_fdstat_set_flags (type $fd_fdstat_set_flags_sig) i32.const 52)
 
@@ -2243,7 +2243,7 @@
   ;;   * `fd_renumber`    → permanent ENOSYS (component-model
   ;;                        owns descriptor identity)
   ;;
-  ;; Tracked under cataggar/wabt#180.
+  ;; Tracked under wazig-dev/zabt#180.
 
   ;; preview1 `fd_pread(fd, iovs, iovs_len, offset, nread_ptr) -> errno`.
   ;;
@@ -2552,7 +2552,7 @@
   ;; principled choice: wasi-libc routes it to `fcntl`'s errno
   ;; and the program decides what to do.
   ;;
-  ;; Decided as part of cataggar/wabt#180; revisit if preview2
+  ;; Decided as part of wazig-dev/zabt#180; revisit if preview2
   ;; grows a real `descriptor.allocate` operation.
   (func $fd_allocate (type $fd_allocate_sig) i32.const 52)
 
@@ -2566,7 +2566,7 @@
   ;; descriptor table would re-shape the host's resource ownership
   ;; tracking in ways the canon ABI doesn't support.
   ;;
-  ;; Decided as part of cataggar/wabt#180.
+  ;; Decided as part of wazig-dev/zabt#180.
   (func $fd_renumber (type $fd_fdstat_get_sig) i32.const 52)
 
   ;; Helper: resolve a preview1 fd to a descriptor handle, ignoring
@@ -3035,7 +3035,7 @@
     call $descriptor_error_only_result)
 
   ;; preview1 sock_* — ENOSYS=52 stubs. The adapter doesn't lift
-  ;; the preview2 `wasi:sockets/*` surface (see cataggar/wabt#166's
+  ;; the preview2 `wasi:sockets/*` surface (see wazig-dev/zabt#166's
   ;; "either resolve cleanly or are explicitly elided" branch);
   ;; declaring exports here satisfies the splicer's
   ;; `findExport(p1.name)` check for wasi-libc embeds that pull
@@ -3089,7 +3089,7 @@
   ;; 0.2.6 (the open-time `descriptor-flags` set drops them), so
   ;; the returned bits never include those. Wasi-libc emulates
   ;; APPEND on the guest side anyway (see the comment on
-  ;; `$descriptor_append_via_stream`). Tracked under cataggar/wabt#179.
+  ;; `$descriptor_append_via_stream`). Tracked under wazig-dev/zabt#179.
   (func $preview1_fs_flags_from_descriptor_flags
     (param $df i32) (result i32)
     (local $out i32)
@@ -3112,7 +3112,7 @@
   ;;   Regular file (4): `RIGHTS_REGULAR_FILE_BASE`= 0x008e001ff
   ;;   Everything else:  `RIGHTS_FD_FILESTAT_GET` only (bit 21).
   ;;
-  ;; Tracked under cataggar/wabt#179.
+  ;; Tracked under wazig-dev/zabt#179.
   (func $preview1_rights_base_from_filetype
     (param $ft i32) (result i64)
     local.get $ft  i32.const 3  i32.eq
@@ -3929,7 +3929,7 @@
   ;; 18_446_744_073` (year ~2554-AD), or when the final add of `ns`
   ;; would wrap u64. The helper writes a single u64 via the
   ;; `out_ptr` param to keep the function signature single-result
-  ;; — the wabt validator currently rejects multi-result function
+  ;; — the zabt validator currently rejects multi-result function
   ;; types, though it accepts multi-result block types fine.
   (func $datetime_to_ns
     (param $s i64) (param $ns_u32 i32) (param $out_ptr i32)

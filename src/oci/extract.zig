@@ -743,7 +743,7 @@ fn createUniqueTemporary(
         const suffix = std.fmt.bytesToHex(random, .lower);
         const name = try std.fmt.allocPrint(
             allocator,
-            ".wabt-oci-extract-{s}.tmp",
+            ".zabt-oci-extract-{s}.tmp",
             .{suffix},
         );
         const file = parent.createFile(io, name, .{
@@ -1009,7 +1009,7 @@ fn expectNoTemporaryFiles(parent_path: []const u8) !void {
         try testing.expect(!std.mem.startsWith(
             u8,
             entry.name,
-            ".wabt-oci-",
+            ".zabt-oci-",
         ));
     }
 }

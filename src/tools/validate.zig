@@ -1,9 +1,9 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const feature_options = @import("features.zig");
 
 pub const usage =
-    \\Usage: wabt module validate [options] <file.wasm>
+    \\Usage: zabt module validate [options] <file.wasm>
     \\
     \\Validate a WebAssembly binary.  Both core modules
     \\(preamble \0asm 01 00 00 00) and components
@@ -39,7 +39,7 @@ pub fn validateBytes(allocator: std.mem.Allocator, wasm_bytes: []const u8) !void
 pub fn validateBytesWithOptions(
     allocator: std.mem.Allocator,
     wasm_bytes: []const u8,
-    options: wabt.Validator.Options,
+    options: zabt.Validator.Options,
 ) !void {
     if (wasm_bytes.len < 8) return error.UnexpectedEof;
     if (!std.mem.eql(u8, wasm_bytes[0..4], &[_]u8{ 0x00, 0x61, 0x73, 0x6d })) {
@@ -49,13 +49,13 @@ pub fn validateBytesWithOptions(
     if (layer_word == 0x0001_000d) {
         var arena = std.heap.ArenaAllocator.init(allocator);
         defer arena.deinit();
-        _ = try wabt.component.loader.load(wasm_bytes, arena.allocator());
+        _ = try zabt.component.loader.load(wasm_bytes, arena.allocator());
         return;
     }
 
-    var module = try wabt.binary.reader.readModule(allocator, wasm_bytes);
+    var module = try zabt.binary.reader.readModule(allocator, wasm_bytes);
     defer module.deinit();
-    try wabt.Validator.validate(&module, options);
+    try zabt.Validator.validate(&module, options);
 }
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
@@ -66,7 +66,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     const alloc = init.gpa;
 
     var input_file: ?[]const u8 = null;
-    var validator_options: wabt.Validator.Options = .{};
+    var validator_options: zabt.Validator.Options = .{};
 
     var i: usize = 0;
     while (i < sub_args.len) : (i += 1) {
@@ -96,11 +96,11 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const in_path = input_file orelse {
-        std.debug.print("error: no input file. Use `wabt module validate help` for usage.\n", .{});
+        std.debug.print("error: no input file. Use `zabt module validate help` for usage.\n", .{});
         std.process.exit(1);
     };
 
-    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(wabt.max_input_file_size)) catch |err| {
+    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(zabt.max_input_file_size)) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
     };
@@ -140,14 +140,14 @@ test "validate minimal component" {
 
 test "validate component built end-to-end" {
     // Encode a minimal but well-formed component (one custom section)
-    // through wabt.component.writer, then round-trip via validateBytes.
+    // through zabt.component.writer, then round-trip via validateBytes.
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const ar = arena.allocator();
 
-    const customs = try ar.alloc(wabt.component.types.CustomSection, 1);
+    const customs = try ar.alloc(zabt.component.types.CustomSection, 1);
     customs[0] = .{ .name = "producers", .payload = &.{} };
-    const component: wabt.component.types.Component = .{
+    const component: zabt.component.types.Component = .{
         .core_modules = &.{},
         .core_instances = &.{},
         .core_types = &.{},
@@ -160,7 +160,7 @@ test "validate component built end-to-end" {
         .exports = &.{},
         .custom_sections = customs,
     };
-    const bytes = try wabt.component.writer.encode(ar, &component);
+    const bytes = try zabt.component.writer.encode(ar, &component);
     try validateBytes(std.testing.allocator, bytes);
 }
 
@@ -172,14 +172,14 @@ test "validate rejects unknown layer/version" {
 }
 
 test "validate wide arithmetic only when enabled" {
-    const Parser = wabt.text.Parser;
+    const Parser = zabt.text.Parser;
     var module = try Parser.parseModule(
         std.testing.allocator,
         "(module (func (param i64 i64) (result i64 i64) " ++
             "local.get 0 local.get 1 i64.mul_wide_s))",
     );
     defer module.deinit();
-    const wasm = try wabt.binary.writer.writeModule(std.testing.allocator, &module);
+    const wasm = try zabt.binary.writer.writeModule(std.testing.allocator, &module);
     defer std.testing.allocator.free(wasm);
 
     try std.testing.expectError(

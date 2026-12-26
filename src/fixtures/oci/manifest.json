@@ -4,7 +4,7 @@
   "fixtureFiles": [
     {
       "path": "README.md",
-      "sha256": "ec0b9a645465be211422649cac798b7c44ebfbe61ce8fe301e3ebb36cd4b204d",
+      "sha256": "a53e9802e8fd1d884677400e26fe682b3b3a3f3b0624b9e85d56c444efee7f23",
       "size": 944
     },
     {
@@ -263,12 +263,12 @@
       },
       {
         "path": "tools/oci_fixture_manifest.zig",
-        "sha256": "49bcbe6bf63e23e19fc367d241bff118fef8b1a04885e49efc6f5e45e0e400e0",
+        "sha256": "cd05576a09865f6fb48d40fee122e9755b86eaa6b583ea8a68ae9fb0cf6a4ae6",
         "size": 86811
       },
       {
         "path": "scripts/oci/generate_interop_fixtures.sh",
-        "sha256": "34665de762a97f8841533f823bd6808f8ca619a00c8e1e474717bf88da436d62",
+        "sha256": "b73cc92129d50fe41743fcbba10df71270b6b06e33385189fa40682d47ea9b90",
         "size": 19200
       },
       {

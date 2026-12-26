@@ -183,7 +183,7 @@ pub const DecodedWorld = struct {
     /// `WorldExtern.inst_decls`'s `alias outer (type 1 K)` references
     /// resolve against. Lets consumers transplanting an interface
     /// body into a new component rebase those cross-iface refs
-    /// (per `cataggar/wabt#206`).
+    /// (per `wazig-dev/zabt#206`).
     ///
     /// In declaration order: alternating `.type (instance …)` slots,
     /// `.import` / `.export` decls (one per `WorldExtern`), and
@@ -590,7 +590,7 @@ fn decodeInterfaceBody(arena: Allocator, inst: ctypes.InstanceTypeDecl) DecodeEr
     // Func exports name a func type by slot index. The same func type may be
     // shared by several exports, and an export need not immediately follow its
     // type def, so collect exports here and resolve their sigs from the slot
-    // table after the walk (cataggar/wabt#327).
+    // table after the walk (wazig-dev/zabt#327).
     const FuncExport = struct { name: []const u8, slot: u32, attributes: []const ctypes.ExternNameAttribute = &.{} };
     var func_exports = std.ArrayListUnmanaged(FuncExport).empty;
 
@@ -939,7 +939,7 @@ test "decode #285: named_interface import surfaces as a plain-named instance ext
 }
 
 test "decode #191: world with cross-interface `use` and resources" {
-    // Reproducer from cataggar/wabt#191. The encoder splices
+    // Reproducer from wazig-dev/zabt#191. The encoder splices
     // `.alias` decls at the world level (for each `use`-imported
     // type) and `.alias` + `.@"export" type=eq` mirror pairs +
     // `.@"export" type=sub_resource` decls inside the interface

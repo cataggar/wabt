@@ -283,126 +283,126 @@
       "name": "repro-i64-operands-i32-result",
       "family": "operand",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (result i32) i64.const 1 i64.const 2 i32.const 0 select (result i32)))"
     },
     {
       "name": "mixed-i32-i64-operands",
       "family": "operand",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (result i32) i32.const 1 i64.const 2 i32.const 0 select (result i32)))"
     },
     {
       "name": "i32-operands-i64-result",
       "family": "operand",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (result i64) i32.const 1 i32.const 2 i32.const 0 select (result i64)))"
     },
     {
       "name": "wrong-condition",
       "family": "condition",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (result i32) i32.const 1 i32.const 2 i64.const 0 select (result i32)))"
     },
     {
       "name": "missing-operand",
       "family": "operand",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (result i32) i32.const 1 i32.const 0 select (result i32)))"
     },
     {
       "name": "funcref-externref-mismatch",
       "family": "abstract-ref",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (result funcref) ref.null func ref.null extern i32.const 0 select (result funcref)))"
     },
     {
       "name": "anyref-externref-mismatch",
       "family": "abstract-ref",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (result anyref) ref.null any ref.null extern i32.const 0 select (result anyref)))"
     },
     {
       "name": "nullable-to-nonnull",
       "family": "nullability",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (type $s (struct)) (func (param (ref $s)) (result (ref $s)) local.get 0 ref.null $s i32.const 0 select (result (ref $s))))"
     },
     {
       "name": "supertype-to-subtype",
       "family": "subtyping",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (type $parent (sub (struct))) (type $child (sub $parent (struct (field i32)))) (func (param (ref $child)) (param (ref $parent)) (result (ref $child)) local.get 0 local.get 1 i32.const 0 select (result (ref $child))))"
     },
     {
       "name": "unrelated-concrete-types",
       "family": "subtyping",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (type $a (struct)) (type $b (array i32)) (func (param (ref $a)) (param (ref $b)) (result (ref $a)) local.get 0 local.get 1 i32.const 0 select (result (ref $a))))"
     },
     {
       "name": "v128-i32-mismatch",
       "family": "simd",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (result v128) v128.const i32x4 0 0 0 0 i32.const 1 i32.const 0 select (result v128)))"
     },
     {
       "name": "unreachable-result-stays-i32",
       "family": "polymorphic",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (result i64) unreachable select (result i32)))"
     },
     {
       "name": "unreachable-real-operand-still-checked",
       "family": "polymorphic",
       "stage": "validation",
-      "wabt_error": "TypeMismatch",
+      "zabt_error": "TypeMismatch",
       "wat": "(module (func (result i32) unreachable i64.const 0 i32.const 0 select (result i32)))"
     },
     {
       "name": "zero-result-vector",
       "family": "arity",
       "stage": "parse",
-      "wabt_error": "InvalidModule",
+      "zabt_error": "InvalidModule",
       "wat": "(module (func i32.const 1 i32.const 2 i32.const 0 select (result) drop))"
     },
     {
       "name": "multiple-result-vector",
       "family": "arity",
       "stage": "parse",
-      "wabt_error": "InvalidModule",
+      "zabt_error": "InvalidModule",
       "wat": "(module (func i32.const 1 i32.const 2 i32.const 0 select (result i32 i32) drop))"
     },
     {
       "name": "repeated-result-vector",
       "family": "arity",
       "stage": "parse",
-      "wabt_error": "InvalidModule",
+      "zabt_error": "InvalidModule",
       "wat": "(module (func i32.const 1 i32.const 2 i32.const 0 select (result i32) (result i32) drop))"
     },
     {
       "name": "packed-result-type",
       "family": "value-type",
       "stage": "validation",
-      "wabt_error": "InvalidTypeIndex",
+      "zabt_error": "InvalidTypeIndex",
       "wat": "(module (func unreachable select (result i8) drop))"
     },
     {
       "name": "invalid-concrete-type-index",
       "family": "type-index",
       "stage": "parse",
-      "wabt_error": "InvalidModule",
+      "zabt_error": "InvalidModule",
       "wat": "(module (type (func)) (func unreachable select (result (ref null 1)) drop))"
     }
   ],

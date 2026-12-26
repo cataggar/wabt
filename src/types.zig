@@ -154,7 +154,7 @@ pub const RefType = struct {
 // ── Value types ───────────────────────────────────────────────────────────
 
 /// WebAssembly value types using the binary-format encoding (signed LEB128
-/// compatible).  The discriminant values match wabt's `Type` enum from
+/// compatible).  The discriminant values match zabt's `Type` enum from
 /// `type.h`.
 pub const ValType = enum(i32) {
     // Numeric types

@@ -28,7 +28,7 @@ const wkg_files = [_]EmbeddedFile{
     .{ .path = "blobs/sha256/f0a0d909a4592beddc8e207ad4c246892e733f3677977d6e0e80555c81f12d3b", .bytes = @embedFile("../fixtures/oci/layouts/wkg-wasm-v0/blobs/sha256/f0a0d909a4592beddc8e207ad4c246892e733f3677977d6e0e80555c81f12d3b") },
 };
 
-const wabt_v0_files = [_]EmbeddedFile{
+const zabt_v0_files = [_]EmbeddedFile{
     .{ .path = "oci-layout", .bytes = @embedFile("../fixtures/oci/layouts/wabt-wasm-v0/oci-layout") },
     .{ .path = "index.json", .bytes = @embedFile("../fixtures/oci/layouts/wabt-wasm-v0/index.json") },
     .{ .path = "blobs/sha256/" ++ payload_digest, .bytes = @embedFile("../fixtures/oci/layouts/wabt-wasm-v0/blobs/sha256/" ++ payload_digest) },
@@ -52,7 +52,7 @@ const oras_v1_1_files = [_]EmbeddedFile{
     .{ .path = "blobs/sha256/207c3d2146076671d7d31ca21ec0a26e248a6a82d8b62f9d518d9e9411b3bde7", .bytes = @embedFile("../fixtures/oci/layouts/oras-oci-v1.1/blobs/sha256/207c3d2146076671d7d31ca21ec0a26e248a6a82d8b62f9d518d9e9411b3bde7") },
 };
 
-const wabt_oci_files = [_]EmbeddedFile{
+const zabt_oci_files = [_]EmbeddedFile{
     .{ .path = "oci-layout", .bytes = @embedFile("../fixtures/oci/layouts/wabt-oci-v1.1/oci-layout") },
     .{ .path = "index.json", .bytes = @embedFile("../fixtures/oci/layouts/wabt-oci-v1.1/index.json") },
     .{ .path = "blobs/sha256/" ++ payload_digest, .bytes = @embedFile("../fixtures/oci/layouts/wabt-oci-v1.1/blobs/sha256/" ++ payload_digest) },
@@ -80,10 +80,10 @@ const index_files = [_]EmbeddedFile{
 
 pub const direct_layouts = [_]LayoutFixture{
     .{ .name = "wkg-wasm-v0", .root_digest = "sha256:f0a0d909a4592beddc8e207ad4c246892e733f3677977d6e0e80555c81f12d3b", .profile = "wasm-v0", .files = &wkg_files },
-    .{ .name = "wabt-wasm-v0", .root_digest = "sha256:f987dbe05025e936f0043c6ce69199d14baddbe972f56806e3b5b251c7b39642", .profile = "wasm-v0", .files = &wabt_v0_files },
+    .{ .name = "wabt-wasm-v0", .root_digest = "sha256:f987dbe05025e936f0043c6ce69199d14baddbe972f56806e3b5b251c7b39642", .profile = "wasm-v0", .files = &zabt_v0_files },
     .{ .name = "oras-oci-v1.0", .root_digest = "sha256:4c6bdbc100d383fc1e6c54d40c2def710587327e662faa6b86955a2469cd151d", .profile = "oci-1.0", .files = &oras_v1_0_files },
     .{ .name = "oras-oci-v1.1", .root_digest = "sha256:207c3d2146076671d7d31ca21ec0a26e248a6a82d8b62f9d518d9e9411b3bde7", .profile = "oci-1.1", .files = &oras_v1_1_files },
-    .{ .name = "wabt-oci-v1.1", .root_digest = "sha256:517c728181ef8f5144e9764a8d4317d97a6f955fad53bb0c25131c0094363b39", .profile = "oci-1.1", .files = &wabt_oci_files },
+    .{ .name = "wabt-oci-v1.1", .root_digest = "sha256:517c728181ef8f5144e9764a8d4317d97a6f955fad53bb0c25131c0094363b39", .profile = "oci-1.1", .files = &zabt_oci_files },
 };
 
 pub const copy_layout = LayoutFixture{
