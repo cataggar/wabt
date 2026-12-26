@@ -1,7 +1,7 @@
 //! Native Wasm payload classification and metadata extraction.
 //!
 //! This module intentionally stops before OCI config/manifest construction. It
-//! validates core modules with WABT's reader and validator, strictly decodes
+//! validates core modules with Zabt's reader and validator, strictly decodes
 //! the supported Component Model subset, and exposes only metadata that can be
 //! stated without rewriting or guessing from a filename.
 
@@ -94,9 +94,9 @@ pub const ValidationError = error{
 
 /// Fully validate enough of a payload to prepare truthful Wasm-v0 metadata.
 ///
-/// Core modules receive full WABT validation with every implemented feature.
+/// Core modules receive full Zabt validation with every implemented feature.
 /// Components receive strict structural decoding, recursive validation of
-/// nested modules/components, and conservative shape checks. WABT does not yet
+/// nested modules/components, and conservative shape checks. Zabt does not yet
 /// provide a complete Component Model semantic validator.
 pub fn validatePayload(
     allocator: std.mem.Allocator,

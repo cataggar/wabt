@@ -1,10 +1,10 @@
-//! wabt — WebAssembly Binary Toolkit
+//! zabt — a set of WebAssembly tools, forked from WABT
 //!
 //! A Zig implementation of tools for working with WebAssembly.
 //! Provides parsing, validation, and transformation of WebAssembly
 //! modules in both binary (.wasm) and text (.wat) formats.
 //!
-//! wabt does not execute WebAssembly. Conformance testing against the
+//! zabt does not execute WebAssembly. Conformance testing against the
 //! WebAssembly spec suite lives in cataggar/wamr, which consumes the
 //! `wast_runner` helpers here to convert `.wast` files into commands.
 

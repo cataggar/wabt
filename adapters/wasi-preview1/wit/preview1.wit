@@ -5,11 +5,11 @@
 // component-model surfaces (see `wit/deps/` for the trimmed slices
 // this adapter consumes).
 //
-// Scope (cataggar/wabt#165 read-side + #166 write-side / sockets /
+// Scope (wazig-dev/zabt#165 read-side + #166 write-side / sockets /
 // remaining filestat-readdir leftovers): the WIT declares the full
 // preview2 surface the `adapter.wat` body lowers preview1 calls
 // against. `metadata_encode.encodeWorldFromResolver` produces a
-// `component-type:wabt:wasi-preview1@0.0.0:command:encoded world`
+// `component-type:zabt:wasi-preview1@0.0.0:command:encoded world`
 // custom section; the splicer in `src/component/adapter/decode.zig`
 // re-parses that section to discover the imports the adapter
 // brings into the wrapping component.
@@ -20,7 +20,7 @@
 // `use` clauses against the running map (see
 // `src/component/wit/metadata_encode.zig:155`).
 
-package wabt:wasi-preview1@0.0.0;
+package zabt:wasi-preview1@0.0.0;
 
 world command {
     /// Lossless `proc_exit` lowering. The adapter's `proc_exit(code: i32)`
@@ -58,7 +58,7 @@ world command {
     /// once per process (cached) and reports
     /// `__WASI_FILETYPE_CHARACTER_DEVICE` when the option is `Some`
     /// or `__WASI_FILETYPE_UNKNOWN` when the host stdio is
-    /// redirected to a file/pipe (cataggar/wabt#179).
+    /// redirected to a file/pipe (wazig-dev/zabt#179).
     ///
     /// `terminal-input` / `terminal-output` declare the resources;
     /// `terminal-stdin` `use`s `terminal-input` and the two
@@ -106,7 +106,7 @@ world command {
     /// `fd_filestat_set_times`, `fd_readdir`, `path_filestat_get`,
     /// `path_filestat_set_times`, `path_create_directory`,
     /// `path_remove_directory`, `path_unlink_file`, `path_rename`,
-    /// `path_symlink`, `path_link` (cataggar/wabt#165 + #166).
+    /// `path_symlink`, `path_link` (wazig-dev/zabt#165 + #166).
     ///
     /// Must be imported AFTER `wasi:io/streams` (for
     /// `input-stream`/`output-stream`) and `wasi:clocks/wall-clock`
@@ -142,9 +142,9 @@ world command {
 /// reactor adapter is a passive preview1 → preview2 bridge with no
 /// entry-point of its own.
 ///
-/// Selected at `wabt component new` time by inspecting the embed
+/// Selected at `zabt component new` time by inspecting the embed
 /// core wasm for a `_start` export — present ⇒ `world command`,
-/// absent ⇒ `world reactor`. Tracked under cataggar/wabt#167.
+/// absent ⇒ `world reactor`. Tracked under wazig-dev/zabt#167.
 ///
 /// Import block is byte-identical to `world command` above. Keep
 /// the two lists in sync; the encoder's `world_alias_map` ordering

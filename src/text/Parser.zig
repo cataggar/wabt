@@ -228,7 +228,7 @@ pub fn parseModuleDiag(
                 // A defined tag closes the import prologue exactly as a
                 // defined func/table/memory/global does. Without this a
                 // later `(import ... (tag ...))` was accepted and left the
-                // tag index space in source order, while the binary wabt
+                // tag index space in source order, while the binary zabt
                 // writes puts every import first -- so `throw $t` in the
                 // text meant one tag and the same `throw` in the output
                 // meant another.

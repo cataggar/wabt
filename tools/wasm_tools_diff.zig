@@ -1,16 +1,16 @@
-//! Unified differential test runner comparing `wabt` against `wasm-tools 1.250.0`.
+//! Unified differential test runner comparing `zabt` against `wasm-tools 1.250.0`.
 //!
 //! Usage:
-//!   wasm-tools-diff [--suite <all|cross-feature|gc|typed-select|wide-arithmetic|custom-page-sizes|feature-gate|declaration-feature-gate>] [--keep-work] [--work-dir <dir>] <path-to-wabt> <path-to-wasm-tools>
+//!   wasm-tools-diff [--suite <all|cross-feature|gc|typed-select|wide-arithmetic|custom-page-sizes|feature-gate|declaration-feature-gate>] [--keep-work] [--work-dir <dir>] <path-to-zabt> <path-to-wasm-tools>
 
 const std = @import("std");
 
 const expected_wasm_tools_version = "wasm-tools 1.250.0";
 
 const usage_text =
-    \\Usage: wasm-tools-diff [options] <path-to-wabt> <path-to-wasm-tools>
+    \\Usage: wasm-tools-diff [options] <path-to-zabt> <path-to-wasm-tools>
     \\
-    \\Run differential regression suites comparing wabt against wasm-tools 1.250.0.
+    \\Run differential regression suites comparing zabt against wasm-tools 1.250.0.
     \\
     \\Options:
     \\  --suite <name>     Suite to run (default: all):
@@ -304,12 +304,12 @@ const Matrix = struct {
     }
 };
 
-fn pairDetail(gpa: std.mem.Allocator, wabt_res: CmdResult, tools_res: CmdResult) ![]u8 {
-    const w_sum = try wabt_res.summary(gpa);
+fn pairDetail(gpa: std.mem.Allocator, zabt_res: CmdResult, tools_res: CmdResult) ![]u8 {
+    const w_sum = try zabt_res.summary(gpa);
     defer gpa.free(w_sum);
     const t_sum = try tools_res.summary(gpa);
     defer gpa.free(t_sum);
-    return std.fmt.allocPrint(gpa, "wabt {s}; wasm-tools {s}", .{ w_sum, t_sum });
+    return std.fmt.allocPrint(gpa, "zabt {s}; wasm-tools {s}", .{ w_sum, t_sum });
 }
 
 fn appendUleb(list: *std.ArrayListUnmanaged(u8), gpa: std.mem.Allocator, value: u64) !void {
@@ -507,7 +507,7 @@ fn validateCrossCorpus(gpa: std.mem.Allocator, corpus: CrossCorpus) !void {
 fn runCrossFeatureSuite(
     gpa: std.mem.Allocator,
     io: std.Io,
-    wabt: []const u8,
+    zabt: []const u8,
     wasm_tools: []const u8,
     work_dir: []const u8,
     keep_work: bool,
@@ -558,38 +558,38 @@ fn runCrossFeatureSuite(
             const variant_name = try std.fmt.allocPrint(gpa, "{s}/{d}:{s}", .{ case.name, index, features });
             defer gpa.free(variant_name);
 
-            const wabt_wasm_name = try std.fmt.allocPrint(gpa, "{s}.{d}.wabt.wasm", .{ case.name, index });
-            defer gpa.free(wabt_wasm_name);
-            const wabt_wasm = try std.fs.path.join(gpa, &.{ case_dir, wabt_wasm_name });
-            defer gpa.free(wabt_wasm);
+            const zabt_wasm_name = try std.fmt.allocPrint(gpa, "{s}.{d}.zabt.wasm", .{ case.name, index });
+            defer gpa.free(zabt_wasm_name);
+            const zabt_wasm = try std.fs.path.join(gpa, &.{ case_dir, zabt_wasm_name });
+            defer gpa.free(zabt_wasm);
 
-            const wabt_feat_arg = try std.fmt.allocPrint(gpa, "--features={s}", .{features});
-            defer gpa.free(wabt_feat_arg);
+            const zabt_feat_arg = try std.fmt.allocPrint(gpa, "--features={s}", .{features});
+            defer gpa.free(zabt_feat_arg);
             const tools_feat_arg = try std.fmt.allocPrint(gpa, "--features={s}", .{tools_features});
             defer gpa.free(tools_feat_arg);
 
-            const wabt_wat = try runCmd(gpa, io, &.{ wabt, "text", "parse", wabt_feat_arg, wat_path, "-o", wabt_wasm });
-            defer wabt_wat.deinit(gpa);
+            const zabt_wat = try runCmd(gpa, io, &.{ zabt, "text", "parse", zabt_feat_arg, wat_path, "-o", zabt_wasm });
+            defer zabt_wat.deinit(gpa);
             const tools_wat = try runCmd(gpa, io, &.{ wasm_tools, "validate", tools_feat_arg, wat_path });
             defer tools_wat.deinit(gpa);
 
-            try matrix.checkWithSurface("wabt-wat", case.surface, variant_name, wabt_wat, expected_exit);
+            try matrix.checkWithSurface("zabt-wat", case.surface, variant_name, zabt_wat, expected_exit);
             try matrix.checkWithSurface("wasm-tools-wat", case.surface, variant_name, tools_wat, expected_exit);
 
             if (tools_parse.accepted()) {
-                const wabt_binary = try runCmd(gpa, io, &.{ wabt, "module", "validate", wabt_feat_arg, tools_wasm });
-                defer wabt_binary.deinit(gpa);
+                const zabt_binary = try runCmd(gpa, io, &.{ zabt, "module", "validate", zabt_feat_arg, tools_wasm });
+                defer zabt_binary.deinit(gpa);
                 const tools_binary = try runCmd(gpa, io, &.{ wasm_tools, "validate", tools_feat_arg, tools_wasm });
                 defer tools_binary.deinit(gpa);
 
-                try matrix.checkWithSurface("wabt-binary", case.surface, variant_name, wabt_binary, expected_exit);
+                try matrix.checkWithSurface("zabt-binary", case.surface, variant_name, zabt_binary, expected_exit);
                 try matrix.checkWithSurface("wasm-tools-binary", case.surface, variant_name, tools_binary, expected_exit);
             }
 
-            if (expected_exit == 0 and wabt_wat.accepted()) {
-                const tools_on_wabt = try runCmd(gpa, io, &.{ wasm_tools, "validate", tools_feat_arg, wabt_wasm });
-                defer tools_on_wabt.deinit(gpa);
-                try matrix.checkWithSurface("wasm-tools-on-wabt", case.surface, variant_name, tools_on_wabt, 0);
+            if (expected_exit == 0 and zabt_wat.accepted()) {
+                const tools_on_zabt = try runCmd(gpa, io, &.{ wasm_tools, "validate", tools_feat_arg, zabt_wasm });
+                defer tools_on_zabt.deinit(gpa);
+                try matrix.checkWithSurface("wasm-tools-on-zabt", case.surface, variant_name, tools_on_zabt, 0);
             }
         }
     }
@@ -600,7 +600,7 @@ fn runCrossFeatureSuite(
         const wat_path = try std.fs.path.join(gpa, &.{ work_dir, wat_name });
         defer gpa.free(wat_path);
 
-        const out_name = try std.fmt.allocPrint(gpa, "{s}.wabt.wasm", .{case.name});
+        const out_name = try std.fmt.allocPrint(gpa, "{s}.zabt.wasm", .{case.name});
         defer gpa.free(out_name);
         const out_path = try std.fs.path.join(gpa, &.{ work_dir, out_name });
         defer gpa.free(out_path);
@@ -610,12 +610,12 @@ fn runCrossFeatureSuite(
         const feat_arg = try std.fmt.allocPrint(gpa, "--features={s}", .{case.features});
         defer gpa.free(feat_arg);
 
-        const wabt_res = try runCmd(gpa, io, &.{ wabt, "text", "parse", feat_arg, wat_path, "-o", out_path });
-        defer wabt_res.deinit(gpa);
+        const zabt_res = try runCmd(gpa, io, &.{ zabt, "text", "parse", feat_arg, wat_path, "-o", out_path });
+        defer zabt_res.deinit(gpa);
         const tools_res = try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_arg, wat_path });
         defer tools_res.deinit(gpa);
 
-        try matrix.checkWithSurface("wabt-invalid-wat", case.surface, case.name, wabt_res, case.expected_exit);
+        try matrix.checkWithSurface("zabt-invalid-wat", case.surface, case.name, zabt_res, case.expected_exit);
         try matrix.checkWithSurface("wasm-tools-invalid-wat", case.surface, case.name, tools_res, case.expected_exit);
     }
 
@@ -632,12 +632,12 @@ fn runCrossFeatureSuite(
         const feat_arg = try std.fmt.allocPrint(gpa, "--features={s}", .{case.features});
         defer gpa.free(feat_arg);
 
-        const wabt_res = try runCmd(gpa, io, &.{ wabt, "module", "validate", feat_arg, wasm_path });
-        defer wabt_res.deinit(gpa);
+        const zabt_res = try runCmd(gpa, io, &.{ zabt, "module", "validate", feat_arg, wasm_path });
+        defer zabt_res.deinit(gpa);
         const tools_res = try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_arg, wasm_path });
         defer tools_res.deinit(gpa);
 
-        try matrix.checkWithSurface("wabt-malformed-binary", case.surface, case.name, wabt_res, case.expected_exit);
+        try matrix.checkWithSurface("zabt-malformed-binary", case.surface, case.name, zabt_res, case.expected_exit);
         try matrix.checkWithSurface("wasm-tools-malformed-binary", case.surface, case.name, tools_res, case.expected_exit);
     }
 
@@ -694,14 +694,14 @@ const GcValidCase = struct {
 const GcInvalidWatCase = struct {
     name: []const u8,
     family: []const u8,
-    wabt_error: []const u8 = "",
+    zabt_error: []const u8 = "",
     wat: []const u8,
 };
 
 const GcInvalidBinaryCase = struct {
     name: []const u8,
     family: []const u8,
-    wabt_error: []const u8 = "",
+    zabt_error: []const u8 = "",
     binary_error: []const u8 = "",
     body_hex: []const u8,
 };
@@ -716,7 +716,7 @@ const GcCorpus = struct {
 fn runGcSuite(
     gpa: std.mem.Allocator,
     io: std.Io,
-    wabt: []const u8,
+    zabt: []const u8,
     wasm_tools: []const u8,
     work_dir: []const u8,
     keep_work: bool,
@@ -757,22 +757,22 @@ fn runGcSuite(
 
         const source = try std.fmt.allocPrint(gpa, "{s}/{s}.wat", .{ case_dir, case.name });
         defer gpa.free(source);
-        const wabt_wasm = try std.fmt.allocPrint(gpa, "{s}/{s}.wabt.wasm", .{ case_dir, case.name });
-        defer gpa.free(wabt_wasm);
+        const zabt_wasm = try std.fmt.allocPrint(gpa, "{s}/{s}.zabt.wasm", .{ case_dir, case.name });
+        defer gpa.free(zabt_wasm);
         const tools_wasm = try std.fmt.allocPrint(gpa, "{s}/{s}.wasm-tools.wasm", .{ case_dir, case.name });
         defer gpa.free(tools_wasm);
 
         try cwd.writeFile(io, .{ .sub_path = source, .data = case.wat });
 
         var passed = true;
-        const wabt_wat = try runCmd(gpa, io, &.{ wabt, "text", "parse", source, "-o", wabt_wasm });
-        defer wabt_wat.deinit(gpa);
+        const zabt_wat = try runCmd(gpa, io, &.{ zabt, "text", "parse", source, "-o", zabt_wasm });
+        defer zabt_wat.deinit(gpa);
         const tools_wat = try runCmd(gpa, io, &.{ wasm_tools, "validate", source });
         defer tools_wat.deinit(gpa);
 
-        const wat_detail = try pairDetail(gpa, wabt_wat, tools_wat);
+        const wat_detail = try pairDetail(gpa, zabt_wat, tools_wat);
         defer gpa.free(wat_detail);
-        if (!try matrix.check("wat-verdict", case.name, wabt_wat.accepted() and tools_wat.accepted(), wat_detail)) {
+        if (!try matrix.check("wat-verdict", case.name, zabt_wat.accepted() and tools_wat.accepted(), wat_detail)) {
             passed = false;
         }
 
@@ -796,25 +796,25 @@ fn runGcSuite(
             passed = false;
         }
 
-        if (wabt_wat.accepted()) {
-            const wabt_binary = try runCmd(gpa, io, &.{ wabt, "module", "validate", wabt_wasm });
-            defer wabt_binary.deinit(gpa);
-            const tools_on_wabt = try runCmd(gpa, io, &.{ wasm_tools, "validate", wabt_wasm });
-            defer tools_on_wabt.deinit(gpa);
+        if (zabt_wat.accepted()) {
+            const zabt_binary = try runCmd(gpa, io, &.{ zabt, "module", "validate", zabt_wasm });
+            defer zabt_binary.deinit(gpa);
+            const tools_on_zabt = try runCmd(gpa, io, &.{ wasm_tools, "validate", zabt_wasm });
+            defer tools_on_zabt.deinit(gpa);
 
-            const bin_detail = try pairDetail(gpa, wabt_binary, tools_on_wabt);
+            const bin_detail = try pairDetail(gpa, zabt_binary, tools_on_zabt);
             defer gpa.free(bin_detail);
-            if (!try matrix.check("binary-verdict", case.name, wabt_binary.accepted() and tools_on_wabt.accepted(), bin_detail)) {
+            if (!try matrix.check("binary-verdict", case.name, zabt_binary.accepted() and tools_on_zabt.accepted(), bin_detail)) {
                 passed = false;
             }
 
-            const tow_sum = try tools_on_wabt.summary(gpa);
+            const tow_sum = try tools_on_zabt.summary(gpa);
             defer gpa.free(tow_sum);
-            if (!try matrix.check("wasm-tools-on-wabt-output", case.name, tools_on_wabt.accepted(), tow_sum)) {
+            if (!try matrix.check("wasm-tools-on-zabt-output", case.name, tools_on_zabt.accepted(), tow_sum)) {
                 passed = false;
             }
 
-            const gc_disabled = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=-gc", wabt_wasm });
+            const gc_disabled = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=-gc", zabt_wasm });
             defer gc_disabled.deinit(gpa);
             const gd_sum = try gc_disabled.summary(gpa);
             defer gpa.free(gd_sum);
@@ -824,28 +824,28 @@ fn runGcSuite(
                 passed = false;
             }
 
-            const printed = try std.fmt.allocPrint(gpa, "{s}/{s}.wabt.printed.wat", .{ case_dir, case.name });
+            const printed = try std.fmt.allocPrint(gpa, "{s}/{s}.zabt.printed.wat", .{ case_dir, case.name });
             defer gpa.free(printed);
-            const reparsed = try std.fmt.allocPrint(gpa, "{s}/{s}.wabt.reparsed.wasm", .{ case_dir, case.name });
+            const reparsed = try std.fmt.allocPrint(gpa, "{s}/{s}.zabt.reparsed.wasm", .{ case_dir, case.name });
             defer gpa.free(reparsed);
             const canonical_before = try std.fmt.allocPrint(gpa, "{s}/{s}.canonical-before.wat", .{ case_dir, case.name });
             defer gpa.free(canonical_before);
             const canonical_after = try std.fmt.allocPrint(gpa, "{s}/{s}.canonical-after.wat", .{ case_dir, case.name });
             defer gpa.free(canonical_after);
 
-            const print_result = try runCmd(gpa, io, &.{ wabt, "text", "print", wabt_wasm, "-o", printed });
+            const print_result = try runCmd(gpa, io, &.{ zabt, "text", "print", zabt_wasm, "-o", printed });
             defer print_result.deinit(gpa);
             const reparse_result = if (print_result.accepted())
-                try runCmd(gpa, io, &.{ wabt, "text", "parse", printed, "-o", reparsed })
+                try runCmd(gpa, io, &.{ zabt, "text", "parse", printed, "-o", reparsed })
             else
                 null;
             defer if (reparse_result) |r| r.deinit(gpa);
 
-            const wabt_revalidate = if (reparse_result != null and reparse_result.?.accepted())
-                try runCmd(gpa, io, &.{ wabt, "module", "validate", reparsed })
+            const zabt_revalidate = if (reparse_result != null and reparse_result.?.accepted())
+                try runCmd(gpa, io, &.{ zabt, "module", "validate", reparsed })
             else
                 null;
-            defer if (wabt_revalidate) |r| r.deinit(gpa);
+            defer if (zabt_revalidate) |r| r.deinit(gpa);
 
             const tools_revalidate = if (reparse_result != null and reparse_result.?.accepted())
                 try runCmd(gpa, io, &.{ wasm_tools, "validate", reparsed })
@@ -859,7 +859,7 @@ fn runGcSuite(
                 null;
             defer if (tools_printed_wat) |r| r.deinit(gpa);
 
-            const canonical_before_result = try runCmd(gpa, io, &.{ wasm_tools, "print", wabt_wasm, "-o", canonical_before });
+            const canonical_before_result = try runCmd(gpa, io, &.{ wasm_tools, "print", zabt_wasm, "-o", canonical_before });
             defer canonical_before_result.deinit(gpa);
 
             const canonical_after_result = if (reparse_result != null and reparse_result.?.accepted())
@@ -881,7 +881,7 @@ fn runGcSuite(
 
             const roundtrip_ok = print_result.accepted() and
                 (reparse_result != null and reparse_result.?.accepted()) and
-                (wabt_revalidate != null and wabt_revalidate.?.accepted()) and
+                (zabt_revalidate != null and zabt_revalidate.?.accepted()) and
                 (tools_revalidate != null and tools_revalidate.?.accepted()) and
                 (tools_printed_wat != null and tools_printed_wat.?.accepted()) and
                 canonical_equal;
@@ -897,7 +897,7 @@ fn runGcSuite(
         } else {
             for (&[_][]const u8{
                 "binary-verdict",
-                "wasm-tools-on-wabt-output",
+                "wasm-tools-on-zabt-output",
                 "feature-disabled",
                 "canonical-roundtrip",
             }) |phase| {
@@ -916,21 +916,21 @@ fn runGcSuite(
 
         const source = try std.fmt.allocPrint(gpa, "{s}/{s}.wat", .{ case_dir, case.name });
         defer gpa.free(source);
-        const output = try std.fmt.allocPrint(gpa, "{s}/{s}.wabt.wasm", .{ case_dir, case.name });
+        const output = try std.fmt.allocPrint(gpa, "{s}/{s}.zabt.wasm", .{ case_dir, case.name });
         defer gpa.free(output);
         try cwd.writeFile(io, .{ .sub_path = source, .data = case.wat });
 
-        const wabt_res = try runCmd(gpa, io, &.{ wabt, "text", "parse", source, "-o", output });
-        defer wabt_res.deinit(gpa);
+        const zabt_res = try runCmd(gpa, io, &.{ zabt, "text", "parse", source, "-o", output });
+        defer zabt_res.deinit(gpa);
         const tools_res = try runCmd(gpa, io, &.{ wasm_tools, "validate", source });
         defer tools_res.deinit(gpa);
 
-        const detail = try pairDetail(gpa, wabt_res, tools_res);
+        const detail = try pairDetail(gpa, zabt_res, tools_res);
         defer gpa.free(detail);
         const passed = try matrix.check(
             "wat-verdict",
             case.name,
-            wabt_res.rejected() and tools_res.rejected(),
+            zabt_res.rejected() and tools_res.rejected(),
             detail,
         );
         try matrix.finishFamilyCase(case.family, passed);
@@ -949,17 +949,17 @@ fn runGcSuite(
         defer gpa.free(mod_bytes);
         try cwd.writeFile(io, .{ .sub_path = wasm, .data = mod_bytes });
 
-        const wabt_res = try runCmd(gpa, io, &.{ wabt, "module", "validate", wasm });
-        defer wabt_res.deinit(gpa);
+        const zabt_res = try runCmd(gpa, io, &.{ zabt, "module", "validate", wasm });
+        defer zabt_res.deinit(gpa);
         const tools_res = try runCmd(gpa, io, &.{ wasm_tools, "validate", wasm });
         defer tools_res.deinit(gpa);
 
-        const detail = try pairDetail(gpa, wabt_res, tools_res);
+        const detail = try pairDetail(gpa, zabt_res, tools_res);
         defer gpa.free(detail);
         const passed = try matrix.check(
             "binary-verdict",
             case.name,
-            wabt_res.rejected() and tools_res.rejected(),
+            zabt_res.rejected() and tools_res.rejected(),
             detail,
         );
         try matrix.finishFamilyCase(case.family, passed);
@@ -1036,7 +1036,7 @@ const TsInvalidWatCase = struct {
     name: []const u8,
     family: []const u8,
     stage: []const u8 = "",
-    wabt_error: []const u8 = "",
+    zabt_error: []const u8 = "",
     wat: []const u8,
 };
 
@@ -1158,7 +1158,7 @@ fn runTsBinaryCase(
     case: TsBinaryCase,
     valid: bool,
     work_dir: []const u8,
-    wabt: []const u8,
+    zabt: []const u8,
     wasm_tools: []const u8,
 ) !void {
     const cwd = std.Io.Dir.cwd();
@@ -1174,17 +1174,17 @@ fn runTsBinaryCase(
     defer gpa.free(mod_bytes);
     try cwd.writeFile(io, .{ .sub_path = binary, .data = mod_bytes });
 
-    const wabt_res = try runCmd(gpa, io, &.{ wabt, "module", "validate", binary });
-    defer wabt_res.deinit(gpa);
+    const zabt_res = try runCmd(gpa, io, &.{ zabt, "module", "validate", binary });
+    defer zabt_res.deinit(gpa);
     const tools_res = try runCmd(gpa, io, &.{ wasm_tools, "validate", binary });
     defer tools_res.deinit(gpa);
 
     const verdict_ok = if (valid)
-        wabt_res.accepted() and tools_res.accepted()
+        zabt_res.accepted() and tools_res.accepted()
     else
-        wabt_res.rejected() and tools_res.rejected();
+        zabt_res.rejected() and tools_res.rejected();
 
-    const detail = try pairDetail(gpa, wabt_res, tools_res);
+    const detail = try pairDetail(gpa, zabt_res, tools_res);
     defer gpa.free(detail);
     var passed = try matrix.check(
         if (valid) "valid-binary-verdict" else "invalid-binary-verdict",
@@ -1199,7 +1199,7 @@ fn runTsBinaryCase(
         const reparsed = try std.fmt.allocPrint(gpa, "{s}/{s}.reparsed.wasm", .{ case_dir, case.name });
         defer gpa.free(reparsed);
 
-        const print_res = try runCmd(gpa, io, &.{ wabt, "text", "print", binary, "-o", printed });
+        const print_res = try runCmd(gpa, io, &.{ zabt, "text", "print", binary, "-o", printed });
         defer print_res.deinit(gpa);
         const tools_printed = if (print_res.accepted())
             try runCmd(gpa, io, &.{ wasm_tools, "validate", printed })
@@ -1208,7 +1208,7 @@ fn runTsBinaryCase(
         defer if (tools_printed) |r| r.deinit(gpa);
 
         const reparse_res = if (print_res.accepted())
-            try runCmd(gpa, io, &.{ wabt, "text", "parse", printed, "-o", reparsed })
+            try runCmd(gpa, io, &.{ zabt, "text", "parse", printed, "-o", reparsed })
         else
             null;
         defer if (reparse_res) |r| r.deinit(gpa);
@@ -1228,7 +1228,7 @@ fn runTsBinaryCase(
             "valid-binary-output",
             case.name,
             out_ok,
-            "wabt print/reparse output was not accepted by wasm-tools",
+            "zabt print/reparse output was not accepted by wasm-tools",
         )) {
             passed = false;
         }
@@ -1240,7 +1240,7 @@ fn runTsBinaryCase(
 fn runTypedSelectSuite(
     gpa: std.mem.Allocator,
     io: std.Io,
-    wabt: []const u8,
+    zabt: []const u8,
     wasm_tools: []const u8,
     work_dir: []const u8,
     keep_work: bool,
@@ -1274,19 +1274,19 @@ fn runTypedSelectSuite(
         defer gpa.free(binary);
         try cwd.writeFile(io, .{ .sub_path = source, .data = case.wat });
 
-        const wabt_parse = try runCmd(gpa, io, &.{ wabt, "text", "parse", source, "-o", binary });
-        defer wabt_parse.deinit(gpa);
-        const wabt_validate = if (wabt_parse.accepted())
-            try runCmd(gpa, io, &.{ wabt, "module", "validate", binary })
+        const zabt_parse = try runCmd(gpa, io, &.{ zabt, "text", "parse", source, "-o", binary });
+        defer zabt_parse.deinit(gpa);
+        const zabt_validate = if (zabt_parse.accepted())
+            try runCmd(gpa, io, &.{ zabt, "module", "validate", binary })
         else
             null;
-        defer if (wabt_validate) |r| r.deinit(gpa);
+        defer if (zabt_validate) |r| r.deinit(gpa);
         const tools_default = try runCmd(gpa, io, &.{ wasm_tools, "validate", source });
         defer tools_default.deinit(gpa);
 
-        const wp_sum = try wabt_parse.summary(gpa);
+        const wp_sum = try zabt_parse.summary(gpa);
         defer gpa.free(wp_sum);
-        const wv_sum = if (wabt_validate) |r| try r.summary(gpa) else try gpa.dupe(u8, wp_sum);
+        const wv_sum = if (zabt_validate) |r| try r.summary(gpa) else try gpa.dupe(u8, wp_sum);
         defer gpa.free(wv_sum);
         const td_sum = try tools_default.summary(gpa);
         defer gpa.free(td_sum);
@@ -1296,7 +1296,7 @@ fn runTypedSelectSuite(
         var passed = try matrix.check(
             "feature-gate-default",
             case.name,
-            wabt_parse.accepted() and (wabt_validate != null and wabt_validate.?.accepted()) and tools_default.accepted(),
+            zabt_parse.accepted() and (zabt_validate != null and zabt_validate.?.accepted()) and tools_default.accepted(),
             def_detail,
         );
 
@@ -1345,8 +1345,8 @@ fn runTypedSelectSuite(
 
         const source = try std.fmt.allocPrint(gpa, "{s}/{s}.wat", .{ case_dir, case.name });
         defer gpa.free(source);
-        const wabt_wasm = try std.fmt.allocPrint(gpa, "{s}/{s}.wabt.wasm", .{ case_dir, case.name });
-        defer gpa.free(wabt_wasm);
+        const zabt_wasm = try std.fmt.allocPrint(gpa, "{s}/{s}.zabt.wasm", .{ case_dir, case.name });
+        defer gpa.free(zabt_wasm);
         const tools_wasm = try std.fmt.allocPrint(gpa, "{s}/{s}.tools.wasm", .{ case_dir, case.name });
         defer gpa.free(tools_wasm);
         const printed = try std.fmt.allocPrint(gpa, "{s}/{s}.printed.wat", .{ case_dir, case.name });
@@ -1361,54 +1361,54 @@ fn runTypedSelectSuite(
         try cwd.writeFile(io, .{ .sub_path = source, .data = case.wat });
 
         var passed = true;
-        const wabt_wat = try runCmd(gpa, io, &.{ wabt, "text", "parse", source, "-o", wabt_wasm });
-        defer wabt_wat.deinit(gpa);
+        const zabt_wat = try runCmd(gpa, io, &.{ zabt, "text", "parse", source, "-o", zabt_wasm });
+        defer zabt_wat.deinit(gpa);
         const tools_wat = try runCmd(gpa, io, &.{ wasm_tools, "validate", source });
         defer tools_wat.deinit(gpa);
 
-        const wat_detail = try pairDetail(gpa, wabt_wat, tools_wat);
+        const wat_detail = try pairDetail(gpa, zabt_wat, tools_wat);
         defer gpa.free(wat_detail);
-        if (!try matrix.check("wat-verdict", case.name, wabt_wat.accepted() and tools_wat.accepted(), wat_detail)) {
+        if (!try matrix.check("wat-verdict", case.name, zabt_wat.accepted() and tools_wat.accepted(), wat_detail)) {
             passed = false;
         }
 
         const tools_parse = try runCmd(gpa, io, &.{ wasm_tools, "parse", source, "-o", tools_wasm });
         defer tools_parse.deinit(gpa);
-        const wabt_on_tools = if (tools_parse.accepted())
-            try runCmd(gpa, io, &.{ wabt, "module", "validate", tools_wasm })
+        const zabt_on_tools = if (tools_parse.accepted())
+            try runCmd(gpa, io, &.{ zabt, "module", "validate", tools_wasm })
         else
             null;
-        defer if (wabt_on_tools) |r| r.deinit(gpa);
+        defer if (zabt_on_tools) |r| r.deinit(gpa);
 
         const tp_sum = try tools_parse.summary(gpa);
         defer gpa.free(tp_sum);
-        const wot_sum = if (wabt_on_tools) |r| try r.summary(gpa) else try gpa.dupe(u8, tp_sum);
+        const wot_sum = if (zabt_on_tools) |r| try r.summary(gpa) else try gpa.dupe(u8, tp_sum);
         defer gpa.free(wot_sum);
         const ref_detail = try std.fmt.allocPrint(gpa, "parse {s}; validate {s}", .{ tp_sum, wot_sum });
         defer gpa.free(ref_detail);
 
         if (!try matrix.check(
-            "wabt-on-reference-binary",
+            "zabt-on-reference-binary",
             case.name,
-            tools_parse.accepted() and (wabt_on_tools != null and wabt_on_tools.?.accepted()),
+            tools_parse.accepted() and (zabt_on_tools != null and zabt_on_tools.?.accepted()),
             ref_detail,
         )) {
             passed = false;
         }
 
-        if (wabt_wat.accepted()) {
-            const wabt_binary = try runCmd(gpa, io, &.{ wabt, "module", "validate", wabt_wasm });
-            defer wabt_binary.deinit(gpa);
-            const tools_binary = try runCmd(gpa, io, &.{ wasm_tools, "validate", wabt_wasm });
+        if (zabt_wat.accepted()) {
+            const zabt_binary = try runCmd(gpa, io, &.{ zabt, "module", "validate", zabt_wasm });
+            defer zabt_binary.deinit(gpa);
+            const tools_binary = try runCmd(gpa, io, &.{ wasm_tools, "validate", zabt_wasm });
             defer tools_binary.deinit(gpa);
 
-            const bin_detail = try pairDetail(gpa, wabt_binary, tools_binary);
+            const bin_detail = try pairDetail(gpa, zabt_binary, tools_binary);
             defer gpa.free(bin_detail);
-            if (!try matrix.check("binary-verdict", case.name, wabt_binary.accepted() and tools_binary.accepted(), bin_detail)) {
+            if (!try matrix.check("binary-verdict", case.name, zabt_binary.accepted() and tools_binary.accepted(), bin_detail)) {
                 passed = false;
             }
 
-            const disabled = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=-reference-types", wabt_wasm });
+            const disabled = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=-reference-types", zabt_wasm });
             defer disabled.deinit(gpa);
             const dis_sum = try disabled.summary(gpa);
             defer gpa.free(dis_sum);
@@ -1416,7 +1416,7 @@ fn runTypedSelectSuite(
                 passed = false;
             }
 
-            const print_res = try runCmd(gpa, io, &.{ wabt, "text", "print", wabt_wasm, "-o", printed });
+            const print_res = try runCmd(gpa, io, &.{ zabt, "text", "print", zabt_wasm, "-o", printed });
             defer print_res.deinit(gpa);
             const tools_printed = if (print_res.accepted())
                 try runCmd(gpa, io, &.{ wasm_tools, "validate", printed })
@@ -1424,22 +1424,22 @@ fn runTypedSelectSuite(
                 null;
             defer if (tools_printed) |r| r.deinit(gpa);
             const reparse_res = if (print_res.accepted())
-                try runCmd(gpa, io, &.{ wabt, "text", "parse", printed, "-o", reparsed })
+                try runCmd(gpa, io, &.{ zabt, "text", "parse", printed, "-o", reparsed })
             else
                 null;
             defer if (reparse_res) |r| r.deinit(gpa);
-            const wabt_revalidate = if (reparse_res != null and reparse_res.?.accepted())
-                try runCmd(gpa, io, &.{ wabt, "module", "validate", reparsed })
+            const zabt_revalidate = if (reparse_res != null and reparse_res.?.accepted())
+                try runCmd(gpa, io, &.{ zabt, "module", "validate", reparsed })
             else
                 null;
-            defer if (wabt_revalidate) |r| r.deinit(gpa);
+            defer if (zabt_revalidate) |r| r.deinit(gpa);
             const tools_revalidate = if (reparse_res != null and reparse_res.?.accepted())
                 try runCmd(gpa, io, &.{ wasm_tools, "validate", reparsed })
             else
                 null;
             defer if (tools_revalidate) |r| r.deinit(gpa);
 
-            const before_res = try runCmd(gpa, io, &.{ wasm_tools, "print", wabt_wasm, "-o", canonical_before });
+            const before_res = try runCmd(gpa, io, &.{ wasm_tools, "print", zabt_wasm, "-o", canonical_before });
             defer before_res.deinit(gpa);
             const after_res = if (reparse_res != null and reparse_res.?.accepted())
                 try runCmd(gpa, io, &.{ wasm_tools, "print", reparsed, "-o", canonical_after })
@@ -1461,12 +1461,12 @@ fn runTypedSelectSuite(
             const out_ok = print_res.accepted() and
                 (tools_printed != null and tools_printed.?.accepted()) and
                 (reparse_res != null and reparse_res.?.accepted()) and
-                (wabt_revalidate != null and wabt_revalidate.?.accepted()) and
+                (zabt_revalidate != null and zabt_revalidate.?.accepted()) and
                 (tools_revalidate != null and tools_revalidate.?.accepted()) and
                 canonical_equal;
 
             if (!try matrix.check(
-                "wabt-output",
+                "zabt-output",
                 case.name,
                 out_ok,
                 "print/reparse validation failed or wasm-tools canonical text changed",
@@ -1477,7 +1477,7 @@ fn runTypedSelectSuite(
             for (&[_][]const u8{
                 "binary-verdict",
                 "reference-types-disabled",
-                "wabt-output",
+                "zabt-output",
             }) |phase| {
                 _ = try matrix.check(phase, case.name, false, "WAT conversion produced no binary");
                 passed = false;
@@ -1498,27 +1498,27 @@ fn runTypedSelectSuite(
         defer gpa.free(output);
         try cwd.writeFile(io, .{ .sub_path = source, .data = case.wat });
 
-        const wabt_res = try runCmd(gpa, io, &.{ wabt, "text", "parse", source, "-o", output });
-        defer wabt_res.deinit(gpa);
+        const zabt_res = try runCmd(gpa, io, &.{ zabt, "text", "parse", source, "-o", output });
+        defer zabt_res.deinit(gpa);
         const tools_res = try runCmd(gpa, io, &.{ wasm_tools, "validate", source });
         defer tools_res.deinit(gpa);
 
-        const detail = try pairDetail(gpa, wabt_res, tools_res);
+        const detail = try pairDetail(gpa, zabt_res, tools_res);
         defer gpa.free(detail);
         const passed = try matrix.check(
             "invalid-wat-verdict",
             case.name,
-            wabt_res.rejected() and tools_res.rejected(),
+            zabt_res.rejected() and tools_res.rejected(),
             detail,
         );
         try matrix.finishFamilyCase(case.family, passed);
     }
 
     for (corpus.valid_binary) |case| {
-        try runTsBinaryCase(gpa, io, &matrix, case, true, work_dir, wabt, wasm_tools);
+        try runTsBinaryCase(gpa, io, &matrix, case, true, work_dir, zabt, wasm_tools);
     }
     for (corpus.invalid_binary) |case| {
-        try runTsBinaryCase(gpa, io, &matrix, case, false, work_dir, wabt, wasm_tools);
+        try runTsBinaryCase(gpa, io, &matrix, case, false, work_dir, zabt, wasm_tools);
     }
 
     const checks = matrix.totalChecks();
@@ -1700,7 +1700,7 @@ const wide_invalid_binary_cases = [_]NamedBytes{
 fn runWideArithmeticSuite(
     gpa: std.mem.Allocator,
     io: std.Io,
-    wabt: []const u8,
+    zabt: []const u8,
     wasm_tools: []const u8,
     work_dir: []const u8,
     keep_work: bool,
@@ -1730,11 +1730,11 @@ fn runWideArithmeticSuite(
 
         const source = try std.fmt.allocPrint(gpa, "{s}/{s}.wat", .{ case_dir, case.name });
         defer gpa.free(source);
-        const wasm = try std.fmt.allocPrint(gpa, "{s}/{s}.wabt.wasm", .{ case_dir, case.name });
+        const wasm = try std.fmt.allocPrint(gpa, "{s}/{s}.zabt.wasm", .{ case_dir, case.name });
         defer gpa.free(wasm);
         const disabled_wasm = try std.fmt.allocPrint(gpa, "{s}/disabled.wasm", .{case_dir});
         defer gpa.free(disabled_wasm);
-        const printed = try std.fmt.allocPrint(gpa, "{s}/{s}.wabt.wat", .{ case_dir, case.name });
+        const printed = try std.fmt.allocPrint(gpa, "{s}/{s}.zabt.wat", .{ case_dir, case.name });
         defer gpa.free(printed);
         const reparsed = try std.fmt.allocPrint(gpa, "{s}/{s}.reparsed.wasm", .{ case_dir, case.name });
         defer gpa.free(reparsed);
@@ -1742,52 +1742,52 @@ fn runWideArithmeticSuite(
         try cwd.writeFile(io, .{ .sub_path = source, .data = case.wat });
 
         var passed = true;
-        const wabt_enabled = try runCmd(gpa, io, &.{ wabt, "text", "parse", "--enable-wide-arithmetic", source, "-o", wasm });
-        defer wabt_enabled.deinit(gpa);
+        const zabt_enabled = try runCmd(gpa, io, &.{ zabt, "text", "parse", "--enable-wide-arithmetic", source, "-o", wasm });
+        defer zabt_enabled.deinit(gpa);
         const tools_enabled = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=wide-arithmetic", source });
         defer tools_enabled.deinit(gpa);
 
-        const en_detail = try pairDetail(gpa, wabt_enabled, tools_enabled);
+        const en_detail = try pairDetail(gpa, zabt_enabled, tools_enabled);
         defer gpa.free(en_detail);
-        if (!try matrix.check("wat-enabled", case.name, wabt_enabled.accepted() and tools_enabled.accepted(), en_detail)) {
+        if (!try matrix.check("wat-enabled", case.name, zabt_enabled.accepted() and tools_enabled.accepted(), en_detail)) {
             passed = false;
         }
 
-        const wabt_disabled = try runCmd(gpa, io, &.{ wabt, "text", "parse", source, "-o", disabled_wasm });
-        defer wabt_disabled.deinit(gpa);
+        const zabt_disabled = try runCmd(gpa, io, &.{ zabt, "text", "parse", source, "-o", disabled_wasm });
+        defer zabt_disabled.deinit(gpa);
         const tools_disabled = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=-wide-arithmetic", source });
         defer tools_disabled.deinit(gpa);
 
-        const dis_detail = try pairDetail(gpa, wabt_disabled, tools_disabled);
+        const dis_detail = try pairDetail(gpa, zabt_disabled, tools_disabled);
         defer gpa.free(dis_detail);
-        if (!try matrix.check("wat-disabled", case.name, wabt_disabled.rejected() and tools_disabled.rejected(), dis_detail)) {
+        if (!try matrix.check("wat-disabled", case.name, zabt_disabled.rejected() and tools_disabled.rejected(), dis_detail)) {
             passed = false;
         }
 
-        if (wabt_enabled.accepted()) {
-            const wabt_binary = try runCmd(gpa, io, &.{ wabt, "module", "validate", "--enable-wide-arithmetic", wasm });
-            defer wabt_binary.deinit(gpa);
+        if (zabt_enabled.accepted()) {
+            const zabt_binary = try runCmd(gpa, io, &.{ zabt, "module", "validate", "--enable-wide-arithmetic", wasm });
+            defer zabt_binary.deinit(gpa);
             const tools_binary = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=wide-arithmetic", wasm });
             defer tools_binary.deinit(gpa);
 
-            const bin_en_detail = try pairDetail(gpa, wabt_binary, tools_binary);
+            const bin_en_detail = try pairDetail(gpa, zabt_binary, tools_binary);
             defer gpa.free(bin_en_detail);
-            if (!try matrix.check("binary-enabled", case.name, wabt_binary.accepted() and tools_binary.accepted(), bin_en_detail)) {
+            if (!try matrix.check("binary-enabled", case.name, zabt_binary.accepted() and tools_binary.accepted(), bin_en_detail)) {
                 passed = false;
             }
 
-            const wabt_bin_dis = try runCmd(gpa, io, &.{ wabt, "module", "validate", wasm });
-            defer wabt_bin_dis.deinit(gpa);
+            const zabt_bin_dis = try runCmd(gpa, io, &.{ zabt, "module", "validate", wasm });
+            defer zabt_bin_dis.deinit(gpa);
             const tools_bin_dis = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=-wide-arithmetic", wasm });
             defer tools_bin_dis.deinit(gpa);
 
-            const bin_dis_detail = try pairDetail(gpa, wabt_bin_dis, tools_bin_dis);
+            const bin_dis_detail = try pairDetail(gpa, zabt_bin_dis, tools_bin_dis);
             defer gpa.free(bin_dis_detail);
-            if (!try matrix.check("binary-disabled", case.name, wabt_bin_dis.rejected() and tools_bin_dis.rejected(), bin_dis_detail)) {
+            if (!try matrix.check("binary-disabled", case.name, zabt_bin_dis.rejected() and tools_bin_dis.rejected(), bin_dis_detail)) {
                 passed = false;
             }
 
-            const print_res = try runCmd(gpa, io, &.{ wabt, "text", "print", wasm, "-o", printed });
+            const print_res = try runCmd(gpa, io, &.{ zabt, "text", "print", wasm, "-o", printed });
             defer print_res.deinit(gpa);
             const tools_on_printed = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=wide-arithmetic", printed });
             defer tools_on_printed.deinit(gpa);
@@ -1798,30 +1798,30 @@ fn runWideArithmeticSuite(
             defer gpa.free(top_sum);
             const out_detail = try std.fmt.allocPrint(gpa, "print {s}; validate {s}", .{ pr_sum, top_sum });
             defer gpa.free(out_detail);
-            if (!try matrix.check("wasm-tools-on-wabt-output", case.name, print_res.accepted() and tools_on_printed.accepted(), out_detail)) {
+            if (!try matrix.check("wasm-tools-on-zabt-output", case.name, print_res.accepted() and tools_on_printed.accepted(), out_detail)) {
                 passed = false;
             }
 
-            const reparse_res = try runCmd(gpa, io, &.{ wabt, "text", "parse", "--enable-wide-arithmetic", printed, "-o", reparsed });
+            const reparse_res = try runCmd(gpa, io, &.{ zabt, "text", "parse", "--enable-wide-arithmetic", printed, "-o", reparsed });
             defer reparse_res.deinit(gpa);
-            const wabt_reval = try runCmd(gpa, io, &.{ wabt, "module", "validate", "--enable-wide-arithmetic", reparsed });
-            defer wabt_reval.deinit(gpa);
+            const zabt_reval = try runCmd(gpa, io, &.{ zabt, "module", "validate", "--enable-wide-arithmetic", reparsed });
+            defer zabt_reval.deinit(gpa);
             const tools_reval = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=wide-arithmetic", reparsed });
             defer tools_reval.deinit(gpa);
 
             const rp_sum = try reparse_res.summary(gpa);
             defer gpa.free(rp_sum);
-            const wr_sum = try wabt_reval.summary(gpa);
+            const wr_sum = try zabt_reval.summary(gpa);
             defer gpa.free(wr_sum);
             const tr_sum = try tools_reval.summary(gpa);
             defer gpa.free(tr_sum);
-            const rt_detail = try std.fmt.allocPrint(gpa, "reparse {s}; wabt {s}; wasm-tools {s}", .{ rp_sum, wr_sum, tr_sum });
+            const rt_detail = try std.fmt.allocPrint(gpa, "reparse {s}; zabt {s}; wasm-tools {s}", .{ rp_sum, wr_sum, tr_sum });
             defer gpa.free(rt_detail);
 
             if (!try matrix.check(
-                "wabt-roundtrip",
+                "zabt-roundtrip",
                 case.name,
-                reparse_res.accepted() and wabt_reval.accepted() and tools_reval.accepted(),
+                reparse_res.accepted() and zabt_reval.accepted() and tools_reval.accepted(),
                 rt_detail,
             )) {
                 passed = false;
@@ -1830,10 +1830,10 @@ fn runWideArithmeticSuite(
             for (&[_][]const u8{
                 "binary-enabled",
                 "binary-disabled",
-                "wasm-tools-on-wabt-output",
-                "wabt-roundtrip",
+                "wasm-tools-on-zabt-output",
+                "zabt-roundtrip",
             }) |phase| {
-                _ = try matrix.check(phase, case.name, false, "wabt did not produce a binary");
+                _ = try matrix.check(phase, case.name, false, "zabt did not produce a binary");
                 passed = false;
             }
         }
@@ -1848,14 +1848,14 @@ fn runWideArithmeticSuite(
         defer gpa.free(out_wasm);
         try cwd.writeFile(io, .{ .sub_path = source, .data = case.wat });
 
-        const wabt_res = try runCmd(gpa, io, &.{ wabt, "text", "parse", "--enable-wide-arithmetic", source, "-o", out_wasm });
-        defer wabt_res.deinit(gpa);
+        const zabt_res = try runCmd(gpa, io, &.{ zabt, "text", "parse", "--enable-wide-arithmetic", source, "-o", out_wasm });
+        defer zabt_res.deinit(gpa);
         const tools_res = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=wide-arithmetic", source });
         defer tools_res.deinit(gpa);
 
-        const detail = try pairDetail(gpa, wabt_res, tools_res);
+        const detail = try pairDetail(gpa, zabt_res, tools_res);
         defer gpa.free(detail);
-        const passed = try matrix.check("invalid-wat", case.name, wabt_res.rejected() and tools_res.rejected(), detail);
+        const passed = try matrix.check("invalid-wat", case.name, zabt_res.rejected() and tools_res.rejected(), detail);
         matrix.finishCase(passed);
     }
 
@@ -1866,14 +1866,14 @@ fn runWideArithmeticSuite(
         defer gpa.free(mod_bytes);
         try cwd.writeFile(io, .{ .sub_path = wasm, .data = mod_bytes });
 
-        const wabt_res = try runCmd(gpa, io, &.{ wabt, "module", "validate", "--enable-wide-arithmetic", wasm });
-        defer wabt_res.deinit(gpa);
+        const zabt_res = try runCmd(gpa, io, &.{ zabt, "module", "validate", "--enable-wide-arithmetic", wasm });
+        defer zabt_res.deinit(gpa);
         const tools_res = try runCmd(gpa, io, &.{ wasm_tools, "validate", "--features=wide-arithmetic", wasm });
         defer tools_res.deinit(gpa);
 
-        const detail = try pairDetail(gpa, wabt_res, tools_res);
+        const detail = try pairDetail(gpa, zabt_res, tools_res);
         defer gpa.free(detail);
-        const passed = try matrix.check("invalid-binary", case.name, wabt_res.rejected() and tools_res.rejected(), detail);
+        const passed = try matrix.check("invalid-binary", case.name, zabt_res.rejected() and tools_res.rejected(), detail);
         matrix.finishCase(passed);
     }
 
@@ -1916,7 +1916,7 @@ fn runWideArithmeticSuite(
 
 const cps_wasm_features = "-all,custom-page-sizes,memory64,multi-memory,threads";
 const cps_wasm_features_disabled = "-all,memory64,multi-memory,threads";
-const cps_wabt_feature = "--enable-custom-page-sizes";
+const cps_zabt_feature = "--enable-custom-page-sizes";
 
 const CpsWatCase = struct {
     name: []const u8,
@@ -2143,7 +2143,7 @@ const CpsBinaryCase = struct {
 fn runCustomPageSizesSuite(
     gpa: std.mem.Allocator,
     io: std.Io,
-    wabt: []const u8,
+    zabt: []const u8,
     wasm_tools: []const u8,
     work_dir: []const u8,
     keep_work: bool,
@@ -2163,7 +2163,7 @@ fn runCustomPageSizesSuite(
 
         const source = try std.fmt.allocPrint(gpa, "{s}/input.wat", .{case_dir});
         defer gpa.free(source);
-        const wasm = try std.fmt.allocPrint(gpa, "{s}/wabt.wasm", .{case_dir});
+        const wasm = try std.fmt.allocPrint(gpa, "{s}/zabt.wasm", .{case_dir});
         defer gpa.free(wasm);
         const disabled_wasm = try std.fmt.allocPrint(gpa, "{s}/disabled.wasm", .{case_dir});
         defer gpa.free(disabled_wasm);
@@ -2179,60 +2179,60 @@ fn runCustomPageSizesSuite(
         try cwd.writeFile(io, .{ .sub_path = source, .data = case.wat });
 
         var passed = true;
-        const wabt_en = try runCmd(gpa, io, &.{ wabt, "text", "parse", cps_wabt_feature, source, "-o", wasm });
-        defer wabt_en.deinit(gpa);
+        const zabt_en = try runCmd(gpa, io, &.{ zabt, "text", "parse", cps_zabt_feature, source, "-o", wasm });
+        defer zabt_en.deinit(gpa);
         const tools_en = try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_en_arg, source });
         defer tools_en.deinit(gpa);
 
-        const en_detail = try pairDetail(gpa, wabt_en, tools_en);
+        const en_detail = try pairDetail(gpa, zabt_en, tools_en);
         defer gpa.free(en_detail);
-        if (!try matrix.check("wat-enabled", case.name, wabt_en.accepted() and tools_en.accepted(), en_detail)) {
+        if (!try matrix.check("wat-enabled", case.name, zabt_en.accepted() and tools_en.accepted(), en_detail)) {
             passed = false;
         }
 
-        const wabt_dis = try runCmd(gpa, io, &.{ wabt, "text", "parse", source, "-o", disabled_wasm });
-        defer wabt_dis.deinit(gpa);
+        const zabt_dis = try runCmd(gpa, io, &.{ zabt, "text", "parse", source, "-o", disabled_wasm });
+        defer zabt_dis.deinit(gpa);
         const tools_dis = try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_dis_arg, source });
         defer tools_dis.deinit(gpa);
 
         const dis_ok = if (case.custom)
-            wabt_dis.rejected() and tools_dis.rejected()
+            zabt_dis.rejected() and tools_dis.rejected()
         else
-            wabt_dis.accepted() and tools_dis.accepted();
-        const dis_detail = try pairDetail(gpa, wabt_dis, tools_dis);
+            zabt_dis.accepted() and tools_dis.accepted();
+        const dis_detail = try pairDetail(gpa, zabt_dis, tools_dis);
         defer gpa.free(dis_detail);
         if (!try matrix.check("wat-disabled", case.name, dis_ok, dis_detail)) {
             passed = false;
         }
 
-        if (wabt_en.accepted()) {
-            const wabt_bin = try runCmd(gpa, io, &.{ wabt, "module", "validate", cps_wabt_feature, wasm });
-            defer wabt_bin.deinit(gpa);
+        if (zabt_en.accepted()) {
+            const zabt_bin = try runCmd(gpa, io, &.{ zabt, "module", "validate", cps_zabt_feature, wasm });
+            defer zabt_bin.deinit(gpa);
             const tools_bin = try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_en_arg, wasm });
             defer tools_bin.deinit(gpa);
 
-            const bin_en_detail = try pairDetail(gpa, wabt_bin, tools_bin);
+            const bin_en_detail = try pairDetail(gpa, zabt_bin, tools_bin);
             defer gpa.free(bin_en_detail);
-            if (!try matrix.check("binary-enabled", case.name, wabt_bin.accepted() and tools_bin.accepted(), bin_en_detail)) {
+            if (!try matrix.check("binary-enabled", case.name, zabt_bin.accepted() and tools_bin.accepted(), bin_en_detail)) {
                 passed = false;
             }
 
-            const wabt_bin_dis = try runCmd(gpa, io, &.{ wabt, "module", "validate", wasm });
-            defer wabt_bin_dis.deinit(gpa);
+            const zabt_bin_dis = try runCmd(gpa, io, &.{ zabt, "module", "validate", wasm });
+            defer zabt_bin_dis.deinit(gpa);
             const tools_bin_dis = try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_dis_arg, wasm });
             defer tools_bin_dis.deinit(gpa);
 
             const bin_dis_ok = if (case.custom)
-                wabt_bin_dis.rejected() and tools_bin_dis.rejected()
+                zabt_bin_dis.rejected() and tools_bin_dis.rejected()
             else
-                wabt_bin_dis.accepted() and tools_bin_dis.accepted();
-            const bin_dis_detail = try pairDetail(gpa, wabt_bin_dis, tools_bin_dis);
+                zabt_bin_dis.accepted() and tools_bin_dis.accepted();
+            const bin_dis_detail = try pairDetail(gpa, zabt_bin_dis, tools_bin_dis);
             defer gpa.free(bin_dis_detail);
             if (!try matrix.check("binary-disabled", case.name, bin_dis_ok, bin_dis_detail)) {
                 passed = false;
             }
 
-            const print_res = try runCmd(gpa, io, &.{ wabt, "text", "print", wasm, "-o", printed });
+            const print_res = try runCmd(gpa, io, &.{ zabt, "text", "print", wasm, "-o", printed });
             defer print_res.deinit(gpa);
             const marker_ok = print_res.accepted() and markerCountsOk(gpa, io, printed, case.page_one_count, case.page_default_count);
 
@@ -2243,16 +2243,16 @@ fn runCustomPageSizesSuite(
             defer if (tools_on_printed) |r| r.deinit(gpa);
 
             const reparse_res = if (print_res.accepted())
-                try runCmd(gpa, io, &.{ wabt, "text", "parse", cps_wabt_feature, printed, "-o", reparsed })
+                try runCmd(gpa, io, &.{ zabt, "text", "parse", cps_zabt_feature, printed, "-o", reparsed })
             else
                 null;
             defer if (reparse_res) |r| r.deinit(gpa);
 
-            const wabt_reval = if (reparse_res != null and reparse_res.?.accepted())
-                try runCmd(gpa, io, &.{ wabt, "module", "validate", cps_wabt_feature, reparsed })
+            const zabt_reval = if (reparse_res != null and reparse_res.?.accepted())
+                try runCmd(gpa, io, &.{ zabt, "module", "validate", cps_zabt_feature, reparsed })
             else
                 null;
-            defer if (wabt_reval) |r| r.deinit(gpa);
+            defer if (zabt_reval) |r| r.deinit(gpa);
 
             const tools_reval = if (reparse_res != null and reparse_res.?.accepted())
                 try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_en_arg, reparsed })
@@ -2282,7 +2282,7 @@ fn runCustomPageSizesSuite(
             const roundtrip_ok = marker_ok and
                 (tools_on_printed != null and tools_on_printed.?.accepted()) and
                 (reparse_res != null and reparse_res.?.accepted()) and
-                (wabt_reval != null and wabt_reval.?.accepted()) and
+                (zabt_reval != null and zabt_reval.?.accepted()) and
                 (tools_reval != null and tools_reval.?.accepted()) and
                 canonical_equal;
 
@@ -2306,7 +2306,7 @@ fn runCustomPageSizesSuite(
                 "binary-disabled",
                 "text-binary-roundtrip",
             }) |phase| {
-                _ = try matrix.check(phase, case.name, false, "wabt did not produce a binary");
+                _ = try matrix.check(phase, case.name, false, "zabt did not produce a binary");
                 passed = false;
             }
         }
@@ -2373,47 +2373,47 @@ fn runCustomPageSizesSuite(
         try cwd.writeFile(io, .{ .sub_path = wasm, .data = case.wasm });
 
         var passed = true;
-        const wabt_en = try runCmd(gpa, io, &.{ wabt, "module", "validate", cps_wabt_feature, wasm });
-        defer wabt_en.deinit(gpa);
+        const zabt_en = try runCmd(gpa, io, &.{ zabt, "module", "validate", cps_zabt_feature, wasm });
+        defer zabt_en.deinit(gpa);
         const tools_en = try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_en_arg, wasm });
         defer tools_en.deinit(gpa);
 
-        const en_detail = try pairDetail(gpa, wabt_en, tools_en);
+        const en_detail = try pairDetail(gpa, zabt_en, tools_en);
         defer gpa.free(en_detail);
-        if (!try matrix.check("valid-binary-enabled", case.name, wabt_en.accepted() and tools_en.accepted(), en_detail)) {
+        if (!try matrix.check("valid-binary-enabled", case.name, zabt_en.accepted() and tools_en.accepted(), en_detail)) {
             passed = false;
         }
 
-        const wabt_dis = try runCmd(gpa, io, &.{ wabt, "module", "validate", wasm });
-        defer wabt_dis.deinit(gpa);
+        const zabt_dis = try runCmd(gpa, io, &.{ zabt, "module", "validate", wasm });
+        defer zabt_dis.deinit(gpa);
         const tools_dis = try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_dis_arg, wasm });
         defer tools_dis.deinit(gpa);
 
         const dis_ok = if (case.custom)
-            wabt_dis.rejected() and tools_dis.rejected()
+            zabt_dis.rejected() and tools_dis.rejected()
         else
-            wabt_dis.accepted() and tools_dis.accepted();
-        const dis_detail = try pairDetail(gpa, wabt_dis, tools_dis);
+            zabt_dis.accepted() and tools_dis.accepted();
+        const dis_detail = try pairDetail(gpa, zabt_dis, tools_dis);
         defer gpa.free(dis_detail);
         if (!try matrix.check("valid-binary-disabled", case.name, dis_ok, dis_detail)) {
             passed = false;
         }
 
-        const print_res = try runCmd(gpa, io, &.{ wabt, "text", "print", wasm, "-o", printed });
+        const print_res = try runCmd(gpa, io, &.{ zabt, "text", "print", wasm, "-o", printed });
         defer print_res.deinit(gpa);
         const marker_ok = print_res.accepted() and markerCountsOk(gpa, io, printed, case.page_one_count, case.page_default_count);
 
         const reparse_res = if (print_res.accepted())
-            try runCmd(gpa, io, &.{ wabt, "text", "parse", cps_wabt_feature, printed, "-o", reparsed })
+            try runCmd(gpa, io, &.{ zabt, "text", "parse", cps_zabt_feature, printed, "-o", reparsed })
         else
             null;
         defer if (reparse_res) |r| r.deinit(gpa);
 
-        const wabt_reval = if (reparse_res != null and reparse_res.?.accepted())
-            try runCmd(gpa, io, &.{ wabt, "module", "validate", cps_wabt_feature, reparsed })
+        const zabt_reval = if (reparse_res != null and reparse_res.?.accepted())
+            try runCmd(gpa, io, &.{ zabt, "module", "validate", cps_zabt_feature, reparsed })
         else
             null;
-        defer if (wabt_reval) |r| r.deinit(gpa);
+        defer if (zabt_reval) |r| r.deinit(gpa);
 
         const tools_reval = if (reparse_res != null and reparse_res.?.accepted())
             try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_en_arg, reparsed })
@@ -2423,7 +2423,7 @@ fn runCustomPageSizesSuite(
 
         const rt_ok = marker_ok and
             (reparse_res != null and reparse_res.?.accepted()) and
-            (wabt_reval != null and wabt_reval.?.accepted()) and
+            (zabt_reval != null and zabt_reval.?.accepted()) and
             (tools_reval != null and tools_reval.?.accepted());
 
         const pr_sum = try print_res.summary(gpa);
@@ -2451,14 +2451,14 @@ fn runCustomPageSizesSuite(
         defer gpa.free(out_wasm);
         try cwd.writeFile(io, .{ .sub_path = source, .data = case.wat });
 
-        const wabt_res = try runCmd(gpa, io, &.{ wabt, "text", "parse", cps_wabt_feature, source, "-o", out_wasm });
-        defer wabt_res.deinit(gpa);
+        const zabt_res = try runCmd(gpa, io, &.{ zabt, "text", "parse", cps_zabt_feature, source, "-o", out_wasm });
+        defer zabt_res.deinit(gpa);
         const tools_res = try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_en_arg, source });
         defer tools_res.deinit(gpa);
 
-        const detail = try pairDetail(gpa, wabt_res, tools_res);
+        const detail = try pairDetail(gpa, zabt_res, tools_res);
         defer gpa.free(detail);
-        const passed = try matrix.check("invalid-wat", case.name, wabt_res.rejected() and tools_res.rejected(), detail);
+        const passed = try matrix.check("invalid-wat", case.name, zabt_res.rejected() and tools_res.rejected(), detail);
         matrix.finishCase(passed);
     }
 
@@ -2536,14 +2536,14 @@ fn runCustomPageSizesSuite(
         defer gpa.free(wasm);
         try cwd.writeFile(io, .{ .sub_path = wasm, .data = case.wasm });
 
-        const wabt_res = try runCmd(gpa, io, &.{ wabt, "module", "validate", cps_wabt_feature, wasm });
-        defer wabt_res.deinit(gpa);
+        const zabt_res = try runCmd(gpa, io, &.{ zabt, "module", "validate", cps_zabt_feature, wasm });
+        defer zabt_res.deinit(gpa);
         const tools_res = try runCmd(gpa, io, &.{ wasm_tools, "validate", feat_en_arg, wasm });
         defer tools_res.deinit(gpa);
 
-        const detail = try pairDetail(gpa, wabt_res, tools_res);
+        const detail = try pairDetail(gpa, zabt_res, tools_res);
         defer gpa.free(detail);
-        const passed = try matrix.check("invalid-binary", case.name, wabt_res.rejected() and tools_res.rejected(), detail);
+        const passed = try matrix.check("invalid-binary", case.name, zabt_res.rejected() and tools_res.rejected(), detail);
         matrix.finishCase(passed);
     }
 
@@ -2584,7 +2584,7 @@ fn runCustomPageSizesSuite(
 
 // ── 6. feature-gate suite ────────────────────────────────────────────────────
 
-const WabtGateMode = enum {
+const ZabtGateMode = enum {
     default,
     wide,
     library_only,
@@ -2594,7 +2594,7 @@ const FeatureGateCase = struct {
     family: []const u8,
     feature: []const u8,
     wat: []const u8,
-    wabt_mode: WabtGateMode = .default,
+    zabt_mode: ZabtGateMode = .default,
 };
 
 const feature_gate_cases = [_]FeatureGateCase{
@@ -2631,14 +2631,14 @@ const feature_gate_cases = [_]FeatureGateCase{
         .family = "wide-arithmetic",
         .feature = "wide-arithmetic",
         .wat = "(module (func (result i64 i64) unreachable i64.add128))",
-        .wabt_mode = .wide,
+        .zabt_mode = .wide,
     },
     .{ .family = "simd", .feature = "simd", .wat = "(module (func v128.const i32x4 0 0 0 0 drop))" },
     .{
         .family = "relaxed-simd",
         .feature = "relaxed-simd",
         .wat = "(module (func unreachable i8x16.relaxed_swizzle drop))",
-        .wabt_mode = .library_only,
+        .zabt_mode = .library_only,
     },
     .{
         .family = "threads",
@@ -2650,7 +2650,7 @@ const feature_gate_cases = [_]FeatureGateCase{
 fn runFeatureGateSuite(
     gpa: std.mem.Allocator,
     io: std.Io,
-    wabt: []const u8,
+    zabt: []const u8,
     wasm_tools: []const u8,
     work_dir: []const u8,
     keep_work: bool,
@@ -2726,57 +2726,57 @@ fn runFeatureGateSuite(
             bdis_detail,
         );
 
-        if (case.wabt_mode == .library_only) {
+        if (case.zabt_mode == .library_only) {
             matrix.finishCase(matrix.mismatches.items.len == mismatch_count);
             continue;
         }
 
-        const wabt_wasm = try std.fmt.allocPrint(gpa, "{s}/{s}.wabt.wasm", .{ case_dir, case.family });
-        defer gpa.free(wabt_wasm);
+        const zabt_wasm = try std.fmt.allocPrint(gpa, "{s}/{s}.zabt.wasm", .{ case_dir, case.family });
+        defer gpa.free(zabt_wasm);
 
-        const wabt_parse = if (case.wabt_mode == .wide)
-            try runCmd(gpa, io, &.{ wabt, "text", "parse", "--enable-wide-arithmetic", wat, "-o", wabt_wasm })
+        const zabt_parse = if (case.zabt_mode == .wide)
+            try runCmd(gpa, io, &.{ zabt, "text", "parse", "--enable-wide-arithmetic", wat, "-o", zabt_wasm })
         else
-            try runCmd(gpa, io, &.{ wabt, "text", "parse", wat, "-o", wabt_wasm });
-        defer wabt_parse.deinit(gpa);
+            try runCmd(gpa, io, &.{ zabt, "text", "parse", wat, "-o", zabt_wasm });
+        defer zabt_parse.deinit(gpa);
 
-        const wabt_val = if (wabt_parse.accepted())
-            (if (case.wabt_mode == .wide)
-                try runCmd(gpa, io, &.{ wabt, "module", "validate", "--enable-wide-arithmetic", wabt_wasm })
+        const zabt_val = if (zabt_parse.accepted())
+            (if (case.zabt_mode == .wide)
+                try runCmd(gpa, io, &.{ zabt, "module", "validate", "--enable-wide-arithmetic", zabt_wasm })
             else
-                try runCmd(gpa, io, &.{ wabt, "module", "validate", wabt_wasm }))
+                try runCmd(gpa, io, &.{ zabt, "module", "validate", zabt_wasm }))
         else
             null;
-        defer if (wabt_val) |r| r.deinit(gpa);
+        defer if (zabt_val) |r| r.deinit(gpa);
 
-        const wp_sum = try wabt_parse.summary(gpa);
+        const wp_sum = try zabt_parse.summary(gpa);
         defer gpa.free(wp_sum);
-        const wv_sum = if (wabt_val) |r| try r.summary(gpa) else try gpa.dupe(u8, wp_sum);
+        const wv_sum = if (zabt_val) |r| try r.summary(gpa) else try gpa.dupe(u8, wp_sum);
         defer gpa.free(wv_sum);
 
-        _ = try matrix.check("wabt-enabled-wat", case.family, wabt_parse.accepted(), wp_sum);
+        _ = try matrix.check("zabt-enabled-wat", case.family, zabt_parse.accepted(), wp_sum);
         _ = try matrix.check(
-            "wabt-enabled-binary",
+            "zabt-enabled-binary",
             case.family,
-            wabt_parse.accepted() and (wabt_val != null and wabt_val.?.accepted()),
+            zabt_parse.accepted() and (zabt_val != null and zabt_val.?.accepted()),
             wv_sum,
         );
 
-        if (case.wabt_mode == .wide and wabt_parse.accepted()) {
+        if (case.zabt_mode == .wide and zabt_parse.accepted()) {
             const wide_dis_wasm = try std.fmt.allocPrint(gpa, "{s}/wide-disabled.wasm", .{case_dir});
             defer gpa.free(wide_dis_wasm);
-            const wabt_parse_dis = try runCmd(gpa, io, &.{ wabt, "text", "parse", wat, "-o", wide_dis_wasm });
-            defer wabt_parse_dis.deinit(gpa);
-            const wabt_bin_dis = try runCmd(gpa, io, &.{ wabt, "module", "validate", wabt_wasm });
-            defer wabt_bin_dis.deinit(gpa);
+            const zabt_parse_dis = try runCmd(gpa, io, &.{ zabt, "text", "parse", wat, "-o", wide_dis_wasm });
+            defer zabt_parse_dis.deinit(gpa);
+            const zabt_bin_dis = try runCmd(gpa, io, &.{ zabt, "module", "validate", zabt_wasm });
+            defer zabt_bin_dis.deinit(gpa);
 
-            const wpd_sum = try wabt_parse_dis.summary(gpa);
+            const wpd_sum = try zabt_parse_dis.summary(gpa);
             defer gpa.free(wpd_sum);
-            const wbd_sum = try wabt_bin_dis.summary(gpa);
+            const wbd_sum = try zabt_bin_dis.summary(gpa);
             defer gpa.free(wbd_sum);
 
-            _ = try matrix.check("wabt-disabled-wat-alias", case.family, wabt_parse_dis.rejected(), wpd_sum);
-            _ = try matrix.check("wabt-disabled-binary-alias", case.family, wabt_bin_dis.rejected(), wbd_sum);
+            _ = try matrix.check("zabt-disabled-wat-alias", case.family, zabt_parse_dis.rejected(), wpd_sum);
+            _ = try matrix.check("zabt-disabled-binary-alias", case.family, zabt_bin_dis.rejected(), wbd_sum);
         }
 
         matrix.finishCase(matrix.mismatches.items.len == mismatch_count);
@@ -3049,19 +3049,19 @@ fn runSingleSuite(
     gpa: std.mem.Allocator,
     io: std.Io,
     suite: Suite,
-    wabt: []const u8,
+    zabt: []const u8,
     wasm_tools: []const u8,
     work_dir: []const u8,
     keep_work: bool,
 ) !bool {
     return switch (suite) {
         .all => unreachable,
-        .cross_feature => runCrossFeatureSuite(gpa, io, wabt, wasm_tools, work_dir, keep_work),
-        .gc => runGcSuite(gpa, io, wabt, wasm_tools, work_dir, keep_work),
-        .typed_select => runTypedSelectSuite(gpa, io, wabt, wasm_tools, work_dir, keep_work),
-        .wide_arithmetic => runWideArithmeticSuite(gpa, io, wabt, wasm_tools, work_dir, keep_work),
-        .custom_page_sizes => runCustomPageSizesSuite(gpa, io, wabt, wasm_tools, work_dir, keep_work),
-        .feature_gate => runFeatureGateSuite(gpa, io, wabt, wasm_tools, work_dir, keep_work),
+        .cross_feature => runCrossFeatureSuite(gpa, io, zabt, wasm_tools, work_dir, keep_work),
+        .gc => runGcSuite(gpa, io, zabt, wasm_tools, work_dir, keep_work),
+        .typed_select => runTypedSelectSuite(gpa, io, zabt, wasm_tools, work_dir, keep_work),
+        .wide_arithmetic => runWideArithmeticSuite(gpa, io, zabt, wasm_tools, work_dir, keep_work),
+        .custom_page_sizes => runCustomPageSizesSuite(gpa, io, zabt, wasm_tools, work_dir, keep_work),
+        .feature_gate => runFeatureGateSuite(gpa, io, zabt, wasm_tools, work_dir, keep_work),
         .declaration_feature_gate => runDeclarationFeatureGateSuite(gpa, io, wasm_tools, work_dir, keep_work),
     };
 }
@@ -3117,24 +3117,24 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
-    const needs_wabt = suite != .declaration_feature_gate;
+    const needs_zabt = suite != .declaration_feature_gate;
     if (positionals.items.len != 2 and !(suite == .declaration_feature_gate and positionals.items.len == 1)) {
         std.debug.print(
-            "error: expected <path-to-wabt> and <path-to-wasm-tools>\n{s}",
+            "error: expected <path-to-zabt> and <path-to-wasm-tools>\n{s}",
             .{usage_text},
         );
         std.process.exit(2);
     }
 
     const cwd = std.Io.Dir.cwd();
-    const wabt = if (positionals.items.len == 2)
+    const zabt = if (positionals.items.len == 2)
         cwd.realPathFileAlloc(init.io, positionals.items[0], gpa) catch |err| {
-            std.debug.print("error: cannot resolve wabt path '{s}': {any}\n", .{ positionals.items[0], err });
+            std.debug.print("error: cannot resolve zabt path '{s}': {any}\n", .{ positionals.items[0], err });
             std.process.exit(2);
         }
     else
         try gpa.dupe(u8, "");
-    defer gpa.free(wabt);
+    defer gpa.free(zabt);
 
     const wasm_tools_arg = if (positionals.items.len == 2) positionals.items[1] else positionals.items[0];
     const wasm_tools = cwd.realPathFileAlloc(init.io, wasm_tools_arg, gpa) catch |err| {
@@ -3158,13 +3158,13 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(2);
     }
 
-    if (needs_wabt) {
-        const wabt_version = try runCmd(gpa, init.io, &.{ wabt, "version" });
-        defer wabt_version.deinit(gpa);
-        if (!wabt_version.accepted()) {
-            const sum = try wabt_version.summary(gpa);
+    if (needs_zabt) {
+        const zabt_version = try runCmd(gpa, init.io, &.{ zabt, "version" });
+        defer zabt_version.deinit(gpa);
+        if (!zabt_version.accepted()) {
+            const sum = try zabt_version.summary(gpa);
             defer gpa.free(sum);
-            std.debug.print("error: wabt CLI failed its version command: {s}\n", .{sum});
+            std.debug.print("error: zabt CLI failed its version command: {s}\n", .{sum});
             std.process.exit(2);
         }
     }
@@ -3186,14 +3186,14 @@ pub fn main(init: std.process.Init) !void {
             else
                 try gpa.dupe(u8, s.defaultWorkDir());
             defer gpa.free(dir);
-            if (!try runSingleSuite(gpa, init.io, s, wabt, wasm_tools, dir, keep_work)) {
+            if (!try runSingleSuite(gpa, init.io, s, zabt, wasm_tools, dir, keep_work)) {
                 all_ok = false;
             }
         }
         if (!all_ok) std.process.exit(1);
     } else {
         const dir = work_dir_override orelse suite.defaultWorkDir();
-        const ok = try runSingleSuite(gpa, init.io, suite, wabt, wasm_tools, dir, keep_work);
+        const ok = try runSingleSuite(gpa, init.io, suite, zabt, wasm_tools, dir, keep_work);
         if (!ok) std.process.exit(1);
     }
 }

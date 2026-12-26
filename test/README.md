@@ -6,7 +6,7 @@ Unit tests live alongside the code; run them with:
 $ zig build test
 ```
 
-Wasm 3.0 spec tests — `wabt` does not execute WebAssembly, so the
+Wasm 3.0 spec tests — `zabt` does not execute WebAssembly, so the
 [WebAssembly/testsuite](https://github.com/WebAssembly/testsuite)
 conformance run lives in
 [cataggar/wamr](https://github.com/cataggar/wamr), which uses the
@@ -17,12 +17,12 @@ there.
 To convert a single `.wast` file to JSON + `.wasm` modules:
 
 ```console
-$ ./zig-out/bin/wabt spec to-json input.wast
+$ ./zig-out/bin/zabt spec to-json input.wast
 ```
 
 ## OCI foundation
 
-The public `wabt.oci` namespace and `wabt oci` commands have hermetic unit,
+The public `zabt.oci` namespace and `zabt oci` commands have hermetic unit,
 fake-registry, layout, failure, and CLI coverage in the normal test suite:
 
 ```console
@@ -45,7 +45,7 @@ Linux/arm64 versions and hashes recorded in
 explicit `/d` path:
 
 ```console
-$ WABT_OCI_INTEROP_STATE_DIR=/d/wabt-worktrees/.cache/wabt-oci-interop \
+$ ZABT_OCI_INTEROP_STATE_DIR=/d/zabt-worktrees/.cache/zabt-oci-interop \
     bash scripts/oci/generate_interop_fixtures.sh
 $ bash scripts/oci/verify_interop_fixtures.sh
 ```
@@ -56,8 +56,8 @@ and requires every generated layout byte to equal the checked-in corpus,
 without replacing the recorded producer metadata:
 
 ```console
-$ WABT_OCI_INTEROP_MODE=qualify \
-    WABT_OCI_INTEROP_STATE_DIR=/d/wabt-worktrees/.cache/wabt-oci-interop \
+$ ZABT_OCI_INTEROP_MODE=qualify \
+    ZABT_OCI_INTEROP_STATE_DIR=/d/zabt-worktrees/.cache/zabt-oci-interop \
     bash scripts/oci/generate_interop_fixtures.sh
 ```
 
@@ -88,14 +88,14 @@ For the standalone wasm-tools 1.250.0 differential matrix:
 ```console
 $ zig build
 $ zig build wasm-tools-diff -- --suite gc \
-    zig-out/bin/wabt \
+    zig-out/bin/zabt \
     /path/to/wasm-tools-1.250.0
 ```
 
 The runner materializes the shared corpus under
 `zig-out/gc-regression-matrix`, compares WAT and binary verdicts, validates
-wabt-produced binaries with wasm-tools, checks GC-disabled rejection, and
-compares canonical wasm-tools prints across wabt's print/reparse round-trip.
+zabt-produced binaries with wasm-tools, checks GC-disabled rejection, and
+compares canonical wasm-tools prints across zabt's print/reparse round-trip.
 It downloads nothing, is not part of `zig build test`, exits nonzero on any
 mismatch, and removes materialized files after a successful run unless
 `--keep-work` is passed. The script predates the shared CLI `--features`
@@ -115,12 +115,12 @@ The focused wasm-tools 1.250.0 matrix also exercises the CLI's
 ```console
 $ zig build
 $ zig build wasm-tools-diff -- --suite wide-arithmetic \
-    zig-out/bin/wabt \
+    zig-out/bin/zabt \
     /path/to/wasm-tools-1.250.0
 ```
 
 It compares enabled and disabled WAT and binary verdicts, malformed binaries,
-and validates wabt-produced binary and text output with wasm-tools. Temporary
+and validates zabt-produced binary and text output with wasm-tools. Temporary
 files stay below `zig-out/wide-arithmetic-matrix` and are removed after a
 successful run.
 
@@ -133,15 +133,15 @@ wasm-tools 1.250.0 matrix with:
 ```console
 $ zig build
 $ zig build wasm-tools-diff -- --suite custom-page-sizes \
-    zig-out/bin/wabt \
+    zig-out/bin/zabt \
     /path/to/wasm-tools-1.250.0
 ```
 
 Shared memories remain part of the threads feature. Shared tables are
-intentionally rejected at every WABT boundary because they require the
-separate shared-everything-threads type system, which WABT does not yet model.
+intentionally rejected at every Zabt boundary because they require the
+separate shared-everything-threads type system, which Zabt does not yet model.
 wasm-tools 1.250.0 rejects them with its default features and accepts a
-well-typed shared-table binary with `--features all`; WABT will continue to
+well-typed shared-table binary with `--features all`; Zabt will continue to
 reject them until a dedicated feature and shared types are implemented.
 
 ## Typed select differential matrix
@@ -158,7 +158,7 @@ Run the wasm-tools 1.250.0 differential matrix with:
 ```console
 $ zig build
 $ zig build wasm-tools-diff -- --suite typed-select \
-    zig-out/bin/wabt \
+    zig-out/bin/zabt \
     /path/to/wasm-tools-1.250.0
 ```
 
@@ -183,7 +183,7 @@ and binary expectations with wasm-tools 1.250.0 using:
 ```console
 $ zig build
 $ zig build wasm-tools-diff -- --suite declaration-feature-gate \
-    zig-out/bin/wabt \
+    zig-out/bin/zabt \
     /path/to/wasm-tools-1.250.0
 ```
 
@@ -192,20 +192,20 @@ $ zig build wasm-tools-diff -- --suite declaration-feature-gate \
 `src/fixtures/cross-feature-regression/corpus.json` freezes expected CLI exit
 statuses across function bodies, constant expressions, declarations, raw
 dependency combinations, malformed WAT, and malformed or truncated binaries.
-Run every case against wabt and wasm-tools 1.250.0 with:
+Run every case against zabt and wasm-tools 1.250.0 with:
 
 ```console
 $ zig build
 $ zig build wasm-tools-diff -- --suite cross-feature \
-    zig-out/bin/wabt \
+    zig-out/bin/zabt \
     /path/to/wasm-tools-1.250.0
 ```
 
 The runner checks WAT and binary verdicts under equivalent feature selectors,
-validates wabt-produced binaries with wasm-tools, downloads nothing, and
+validates zabt-produced binaries with wasm-tools, downloads nothing, and
 removes its `zig-out/cross-feature-matrix` workspace after a successful run.
 The corpus records the one spelling translation needed by the pinned oracle:
-wabt's `mutable-globals` is wasm-tools' `mutable-global`.
+zabt's `mutable-globals` is wasm-tools' `mutable-global`.
 
 ## Legacy C++-era test corpus
 

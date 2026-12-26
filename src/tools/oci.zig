@@ -1,4 +1,4 @@
-//! `wabt oci <verb>` — canonical OCI artifact commands.
+//! `zabt oci <verb>` — canonical OCI artifact commands.
 //!
 //! All registry access executes through injected runtime boundaries. Local
 //! layout operations remain offline and instantiate no registry endpoint.
@@ -15,7 +15,7 @@ const output = @import("oci_output.zig");
 const runtime_mod = @import("oci_runtime.zig");
 
 pub const usage =
-    "Usage: wabt oci <verb> [args...]\n" ++
+    "Usage: zabt oci <verb> [args...]\n" ++
     "\n" ++
     "OCI WebAssembly artifact commands:\n" ++
     "  push       Publish a validated Wasm artifact to a registry tag\n" ++
@@ -26,9 +26,9 @@ pub const usage =
     "  list-tags  List all tags in one registry repository\n" ++
     "\n" ++
     "Transport only: these commands never execute downloaded WebAssembly.\n" ++
-    "Guide: https://github.com/cataggar/wabt/blob/main/docs/oci.md\n" ++
+    "Guide: https://github.com/wazig-dev/zabt/blob/main/docs/oci.md\n" ++
     "\n" ++
-    "Run `wabt help oci <verb>` for verb-specific syntax and options.\n";
+    "Run `zabt help oci <verb>` for verb-specific syntax and options.\n";
 
 pub const Verb = enum {
     push,
@@ -160,7 +160,7 @@ test "OCI verbs have exactly one canonical spelling" {
 
 test "subject and leaf help are stable and side-effect free" {
     const expected_subject =
-        "Usage: wabt oci <verb> [args...]\n" ++
+        "Usage: zabt oci <verb> [args...]\n" ++
         "\n" ++
         "OCI WebAssembly artifact commands:\n" ++
         "  push       Publish a validated Wasm artifact to a registry tag\n" ++
@@ -171,9 +171,9 @@ test "subject and leaf help are stable and side-effect free" {
         "  list-tags  List all tags in one registry repository\n" ++
         "\n" ++
         "Transport only: these commands never execute downloaded WebAssembly.\n" ++
-        "Guide: https://github.com/cataggar/wabt/blob/main/docs/oci.md\n" ++
+        "Guide: https://github.com/wazig-dev/zabt/blob/main/docs/oci.md\n" ++
         "\n" ++
-        "Run `wabt help oci <verb>` for verb-specific syntax and options.\n";
+        "Run `zabt help oci <verb>` for verb-specific syntax and options.\n";
     try std.testing.expectEqualStrings(expected_subject, usage);
 
     var counters: runtime_mod.Counters = .{};

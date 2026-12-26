@@ -1,4 +1,4 @@
-//! `wabt interface <verb>` — dispatch WIT IDL (.wit) subcommands.
+//! `zabt interface <verb>` — dispatch WIT IDL (.wit) subcommands.
 //!
 //! The `interface` subject covers WIT (WebAssembly Interface Types)
 //! work: printing interfaces from components, encoding text WIT to
@@ -6,16 +6,16 @@
 //! library linking.
 //!
 //! No verbs are implemented yet. The dispatcher exists so the
-//! taxonomy is uniform and `wabt help interface` reports the planned
+//! taxonomy is uniform and `zabt help interface` reports the planned
 //! verbs. See umbrella issue #137.
 
 const std = @import("std");
 
 pub const usage =
-    \\Usage: wabt interface <verb> [args...]
+    \\Usage: zabt interface <verb> [args...]
     \\
     \\WIT IDL (.wit) subcommands:
-    \\  (none implemented yet — see https://github.com/cataggar/wabt/issues/137)
+    \\  (none implemented yet — see https://github.com/wazig-dev/zabt/issues/137)
     \\
     \\Planned verbs:
     \\  print    Print the WIT interface from a component or .wit file
@@ -28,14 +28,14 @@ pub const usage =
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     if (sub_args.len == 0) {
-        std.debug.print("error: missing interface verb — `wabt interface` ships with no verbs yet (see #137)\n", .{});
+        std.debug.print("error: missing interface verb — `zabt interface` ships with no verbs yet (see #137)\n", .{});
         std.process.exit(1);
     }
     if (std.mem.eql(u8, sub_args[0], "help")) {
         writeStdout(init.io, usage);
         return;
     }
-    std.debug.print("error: unknown interface verb '{s}' — `wabt interface` ships with no verbs yet (see #137)\n", .{sub_args[0]});
+    std.debug.print("error: unknown interface verb '{s}' — `zabt interface` ships with no verbs yet (see #137)\n", .{sub_args[0]});
     std.process.exit(1);
 }
 

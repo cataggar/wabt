@@ -1,13 +1,13 @@
 //! WebAssembly feature flags.
 //!
 //! Controls which WebAssembly proposals are enabled during parsing
-//! and validation. Mirrors the feature set from wabt's feature.def
+//! and validation. Mirrors the feature set from zabt's feature.def
 //! and the dependency logic from feature.cc.
 
 const std = @import("std");
 
 /// Feature flag set. Each field corresponds to a WebAssembly proposal.
-/// Field order and defaults match wabt's feature.def.
+/// Field order and defaults match zabt's feature.def.
 pub const Set = packed struct {
     exceptions: bool = true,
     mutable_globals: bool = true,
@@ -46,7 +46,7 @@ pub const Set = packed struct {
         .wide_arithmetic = true,
     };
 
-    /// Enforce feature dependency chain from wabt's feature.cc:
+    /// Enforce feature dependency chain from zabt's feature.cc:
     ///   exceptions        → reference_types
     ///   function_references → reference_types
     ///   gc                → function_references

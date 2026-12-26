@@ -1228,7 +1228,7 @@ test "text parse + binary write: reference types use the spec-assigned bytes" {
     // than round-tripping through this crate's own reader. A round-trip test
     // passes even when the encoder and decoder share the same wrong constant,
     // which is how `nullref`/`nullexnref` shipped as 0x65/0x68 (unassigned in
-    // the spec) and made wabt's output unreadable by every other engine.
+    // the spec) and made zabt's output unreadable by every other engine.
     //
     // Expected bytes cross-checked against wasm-tools 1.250.0.
     const allocator = std.testing.allocator;
@@ -1302,7 +1302,7 @@ test "concrete heap types use signed s33 LEBs" {
 test "binary read: reference types decode from the spec-assigned bytes" {
     // The inverse direction of the test above: a type section byte produced by
     // any spec-conforming producer must decode to the matching `ValType`, and
-    // the unassigned bytes wabt used to emit must now be rejected.
+    // the unassigned bytes zabt used to emit must now be rejected.
     const allocator = std.testing.allocator;
 
     const cases = [_]struct { u8, types.ValType }{
@@ -1334,7 +1334,7 @@ test "binary read: reference types decode from the spec-assigned bytes" {
         try std.testing.expectEqual(expected, sig.params[0]);
     }
 
-    // 0x65 and 0x68 are unassigned as value types; wabt emitted them for
+    // 0x65 and 0x68 are unassigned as value types; zabt emitted them for
     // nullref/nullexnref before this was fixed. They must not decode.
     for ([_]u8{ 0x65, 0x68 }) |bad_byte| {
         const src = [_]u8{

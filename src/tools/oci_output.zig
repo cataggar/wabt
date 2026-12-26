@@ -14,7 +14,7 @@ pub const GraphSummaryV1 = struct {
 };
 
 pub const ResolveV1 = struct {
-    schema: []const u8 = "wabt.oci.resolve",
+    schema: []const u8 = "zabt.oci.resolve",
     schemaVersion: u32 = 1,
     originalReference: []const u8,
     reference: []const u8,
@@ -28,7 +28,7 @@ pub const ResolveV1 = struct {
 };
 
 pub const InspectV1 = struct {
-    schema: []const u8 = "wabt.oci.inspect",
+    schema: []const u8 = "zabt.oci.inspect",
     schemaVersion: u32 = 1,
     originalReference: []const u8,
     reference: []const u8,
@@ -44,14 +44,14 @@ pub const InspectV1 = struct {
 };
 
 pub const ListTagsV1 = struct {
-    schema: []const u8 = "wabt.oci.list-tags",
+    schema: []const u8 = "zabt.oci.list-tags",
     schemaVersion: u32 = 1,
     repository: []const u8,
     tags: []const []const u8,
 };
 
 pub const PullV1 = struct {
-    schema: []const u8 = "wabt.oci.pull",
+    schema: []const u8 = "zabt.oci.pull",
     schemaVersion: u32 = 1,
     originalReference: []const u8,
     reference: []const u8,
@@ -65,7 +65,7 @@ pub const PullV1 = struct {
 };
 
 pub const PushV1 = struct {
-    schema: []const u8 = "wabt.oci.push",
+    schema: []const u8 = "zabt.oci.push",
     schemaVersion: u32 = 1,
     originalReference: []const u8,
     reference: []const u8,
@@ -79,7 +79,7 @@ pub const PushV1 = struct {
 };
 
 pub const CopyV1 = struct {
-    schema: []const u8 = "wabt.oci.copy",
+    schema: []const u8 = "zabt.oci.copy",
     schemaVersion: u32 = 1,
     sourceReference: []const u8,
     sourceRootReference: []const u8,
@@ -181,12 +181,12 @@ pub fn writeDiagnostic(
     const writer = &allocating.writer;
     if (command) |name| {
         writer.print(
-            "error: wabt oci {s}: {s}\n",
+            "error: zabt oci {s}: {s}\n",
             .{ name, diagnosticText(err) },
         ) catch return error.OutOfMemory;
     } else {
         writer.print(
-            "error: wabt oci: {s}\n",
+            "error: zabt oci: {s}\n",
             .{diagnosticText(err)},
         ) catch return error.OutOfMemory;
     }
@@ -474,7 +474,7 @@ test "version one DTO JSON is stable and newline terminated" {
         .manifestSize = 12,
     });
     try std.testing.expectEqualStrings(
-        "{\"schema\":\"wabt.oci.resolve\",\"schemaVersion\":1,\"originalReference\":\"registry.example/repo:tag\",\"reference\":\"registry.example/repo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"rootKind\":\"manifest\",\"rootMediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"rootDigest\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"rootSize\":12,\"manifestMediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"manifestDigest\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSize\":12}\n",
+        "{\"schema\":\"zabt.oci.resolve\",\"schemaVersion\":1,\"originalReference\":\"registry.example/repo:tag\",\"reference\":\"registry.example/repo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"rootKind\":\"manifest\",\"rootMediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"rootDigest\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"rootSize\":12,\"manifestMediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"manifestDigest\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"manifestSize\":12}\n",
         output[0..stdout_writer.end],
     );
 }
@@ -513,7 +513,7 @@ test "inspect and pull DTO JSON schemas are stable" {
         },
     });
     try std.testing.expectEqualStrings(
-        "{\"schema\":\"wabt.oci.inspect\",\"schemaVersion\":1,\"originalReference\":\"oci:layout\",\"reference\":\"oci:layout@sha256:abc\",\"root\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"documentKind\":\"manifest\",\"artifactType\":null,\"subject\":null,\"manifest\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"profile\":\"oci-1.0\",\"config\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"payload\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"graph\":{\"documents\":1,\"descriptors\":3,\"totalSize\":24}}\n",
+        "{\"schema\":\"zabt.oci.inspect\",\"schemaVersion\":1,\"originalReference\":\"oci:layout\",\"reference\":\"oci:layout@sha256:abc\",\"root\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"documentKind\":\"manifest\",\"artifactType\":null,\"subject\":null,\"manifest\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"profile\":\"oci-1.0\",\"config\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"payload\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"graph\":{\"documents\":1,\"descriptors\":3,\"totalSize\":24}}\n",
         bytes[0..stdout_writer.end],
     );
 
@@ -530,7 +530,7 @@ test "inspect and pull DTO JSON schemas are stable" {
         .size = 8,
     });
     try std.testing.expectEqualStrings(
-        "{\"schema\":\"wabt.oci.pull\",\"schemaVersion\":1,\"originalReference\":\"oci:layout\",\"reference\":\"oci:layout@sha256:abc\",\"root\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"manifest\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"config\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"payload\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"profile\":\"oci-1.0\",\"output\":\"app.wasm\",\"size\":8}\n",
+        "{\"schema\":\"zabt.oci.pull\",\"schemaVersion\":1,\"originalReference\":\"oci:layout\",\"reference\":\"oci:layout@sha256:abc\",\"root\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"manifest\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"config\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"payload\":{\"mediaType\":\"application/wasm\",\"digest\":\"sha256:abc\",\"size\":8},\"profile\":\"oci-1.0\",\"output\":\"app.wasm\",\"size\":8}\n",
         bytes[0..stdout_writer.end],
     );
 }
@@ -563,7 +563,7 @@ test "push and copy DTO JSON schemas are stable" {
         .payload = descriptor_value,
     });
     try std.testing.expectEqualStrings(
-        "{\"schema\":\"wabt.oci.push\",\"schemaVersion\":1,\"originalReference\":\"registry.example/repo:tag\",\"reference\":\"registry.example/repo@sha256:abc\",\"profile\":\"wasm-v0\",\"created\":\"2026-09-19T00:00:00Z\",\"createdSource\":\"explicit\",\"root\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"manifest\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"config\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"payload\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8}}\n",
+        "{\"schema\":\"zabt.oci.push\",\"schemaVersion\":1,\"originalReference\":\"registry.example/repo:tag\",\"reference\":\"registry.example/repo@sha256:abc\",\"profile\":\"wasm-v0\",\"created\":\"2026-09-19T00:00:00Z\",\"createdSource\":\"explicit\",\"root\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"manifest\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"config\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"payload\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8}}\n",
         bytes[0..stdout_writer.end],
     );
 
@@ -582,7 +582,7 @@ test "push and copy DTO JSON schemas are stable" {
         .mounted = 1,
     });
     try std.testing.expectEqualStrings(
-        "{\"schema\":\"wabt.oci.copy\",\"schemaVersion\":1,\"sourceReference\":\"oci:source:tag\",\"sourceRootReference\":\"oci:source@sha256:abc\",\"destinationReference\":\"registry.example/repo:tag\",\"destinationRootReference\":\"registry.example/repo@sha256:abc\",\"root\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"manifest\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"config\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"payload\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"transferred\":3,\"reused\":2,\"mounted\":1}\n",
+        "{\"schema\":\"zabt.oci.copy\",\"schemaVersion\":1,\"sourceReference\":\"oci:source:tag\",\"sourceRootReference\":\"oci:source@sha256:abc\",\"destinationReference\":\"registry.example/repo:tag\",\"destinationRootReference\":\"registry.example/repo@sha256:abc\",\"root\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"manifest\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"config\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"payload\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:abc\",\"size\":8},\"transferred\":3,\"reused\":2,\"mounted\":1}\n",
         bytes[0..stdout_writer.end],
     );
 }

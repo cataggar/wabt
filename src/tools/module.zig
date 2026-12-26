@@ -1,4 +1,4 @@
-//! `wabt module <verb>` — dispatch core-wasm (.wasm) subcommands.
+//! `zabt module <verb>` — dispatch core-wasm (.wasm) subcommands.
 //!
 //! The `module` subject covers operations on core wasm binaries:
 //! validation, inspection, transformation, generation, debug-info
@@ -15,7 +15,7 @@ const shrink_cmd = @import("shrink.zig");
 const optimize_cmd = @import("optimize.zig");
 
 pub const usage =
-    \\Usage: wabt module <verb> [args...]
+    \\Usage: zabt module <verb> [args...]
     \\
     \\Core wasm (.wasm) subcommands:
     \\  validate   Validate a WebAssembly binary
@@ -26,7 +26,7 @@ pub const usage =
     \\  shrink     Minimize a wasm binary while preserving a property
     \\  optimize   Optimize a core WebAssembly binary
     \\
-    \\Run `wabt help module <verb>` for verb-specific help.
+    \\Run `zabt help module <verb>` for verb-specific help.
     \\
 ;
 
@@ -55,11 +55,11 @@ pub fn parseVerb(s: []const u8) ?Verb {
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     if (sub_args.len == 0) {
-        std.debug.print("error: missing module verb — try `wabt help module`\n", .{});
+        std.debug.print("error: missing module verb — try `zabt help module`\n", .{});
         std.process.exit(1);
     }
     const verb = parseVerb(sub_args[0]) orelse {
-        std.debug.print("error: unknown module verb '{s}' — try `wabt help module`\n", .{sub_args[0]});
+        std.debug.print("error: unknown module verb '{s}' — try `zabt help module`\n", .{sub_args[0]});
         std.process.exit(1);
     };
     const verb_args = sub_args[1..];

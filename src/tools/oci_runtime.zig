@@ -1,7 +1,7 @@
 //! Injectable side-effect boundary for OCI commands.
 
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const options_mod = @import("oci_options.zig");
 
 pub const default_deadline_ns: u64 = 5 * std.time.ns_per_min;
@@ -86,17 +86,17 @@ pub const RegistryFactory = struct {
         ?*anyopaque,
         std.Io,
         std.mem.Allocator,
-        wabt.oci.RegistryReference,
-        wabt.oci.RegistryOptions,
-    ) anyerror!wabt.oci.RegistrySource = createProductionSource,
+        zabt.oci.RegistryReference,
+        zabt.oci.RegistryOptions,
+    ) anyerror!zabt.oci.RegistrySource = createProductionSource,
 
     pub fn create(
         self: RegistryFactory,
         io: std.Io,
         allocator: std.mem.Allocator,
-        reference: wabt.oci.RegistryReference,
-        source_options: wabt.oci.RegistryOptions,
-    ) !wabt.oci.RegistrySource {
+        reference: zabt.oci.RegistryReference,
+        source_options: zabt.oci.RegistryOptions,
+    ) !zabt.oci.RegistrySource {
         return self.create_fn(
             self.context,
             io,
@@ -112,14 +112,14 @@ pub const RegistryDestinationHandle = struct {
     vtable: *const VTable,
 
     const VTable = struct {
-        as_transport: *const fn (*anyopaque) wabt.oci.Destination,
+        as_transport: *const fn (*anyopaque) zabt.oci.Destination,
         deinit: *const fn (*anyopaque) void,
     };
 
     pub fn init(pointer: anytype) RegistryDestinationHandle {
         const Pointer = @TypeOf(pointer);
         const Adapter = struct {
-            fn asTransport(context: *anyopaque) wabt.oci.Destination {
+            fn asTransport(context: *anyopaque) zabt.oci.Destination {
                 const implementation: Pointer = @ptrCast(@alignCast(context));
                 return implementation.asTransport();
             }
@@ -140,7 +140,7 @@ pub const RegistryDestinationHandle = struct {
         };
     }
 
-    pub fn asTransport(self: RegistryDestinationHandle) wabt.oci.Destination {
+    pub fn asTransport(self: RegistryDestinationHandle) zabt.oci.Destination {
         return self.vtable.as_transport(self.context);
     }
 
@@ -156,16 +156,16 @@ pub const RegistryDestinationFactory = struct {
         ?*anyopaque,
         std.Io,
         std.mem.Allocator,
-        wabt.oci.RegistryReference,
-        wabt.oci.RegistryDestinationOptions,
+        zabt.oci.RegistryReference,
+        zabt.oci.RegistryDestinationOptions,
     ) anyerror!RegistryDestinationHandle = createProductionDestination,
 
     pub fn create(
         self: RegistryDestinationFactory,
         io: std.Io,
         allocator: std.mem.Allocator,
-        reference: wabt.oci.RegistryReference,
-        destination_options: wabt.oci.RegistryDestinationOptions,
+        reference: zabt.oci.RegistryReference,
+        destination_options: zabt.oci.RegistryDestinationOptions,
     ) !RegistryDestinationHandle {
         return self.create_fn(
             self.context,
@@ -249,8 +249,8 @@ pub const Runtime = struct {
     registry_destination_factory: RegistryDestinationFactory = .{},
     clock: ?Clock = null,
     wall_clock: ?WallClock = null,
-    graph_limits: wabt.oci.GraphLimits = .{},
-    layout_failure_point: wabt.oci.LayoutFailurePoint = .none,
+    graph_limits: zabt.oci.GraphLimits = .{},
+    layout_failure_point: zabt.oci.LayoutFailurePoint = .none,
     stdin_buffer: [max_secret_bytes + 2]u8 = undefined,
     stdin_reader: ?std.Io.File.Reader = null,
 
@@ -309,9 +309,9 @@ pub const Runtime = struct {
     /// once, and only then constructs the registry source.
     pub fn openRegistrySource(
         self: *Runtime,
-        reference: wabt.oci.RegistryReference,
+        reference: zabt.oci.RegistryReference,
         endpoint: options_mod.EndpointOptions,
-    ) !wabt.oci.RegistrySource {
+    ) !zabt.oci.RegistrySource {
         const now_ns = self.nowNs();
         const deadline_ns = if (endpoint.deadline) |deadline|
             try deadline.absoluteNs(now_ns)
@@ -325,7 +325,7 @@ pub const Runtime = struct {
         var owned_secret: ?OwnedSecret = null;
         defer if (owned_secret) |*secret| secret.deinit();
 
-        const credential_policy: wabt.oci.CredentialPolicy = switch (endpoint.credentials) {
+        const credential_policy: zabt.oci.CredentialPolicy = switch (endpoint.credentials) {
             .discover => blk: {
                 self.counters.credential_discoveries += 1;
                 break :blk .discover;
@@ -353,15 +353,15 @@ pub const Runtime = struct {
             } },
         };
 
-        const tracked_files: wabt.oci.auth.FileReader = .{
+        const tracked_files: zabt.oci.auth.FileReader = .{
             .context = self,
             .read = trackedFileRead,
         };
-        const tracked_process: wabt.oci.auth.ProcessRunner = .{
+        const tracked_process: zabt.oci.auth.ProcessRunner = .{
             .context = self,
             .run = trackedProcessRun,
         };
-        const source_options: wabt.oci.RegistryOptions = .{
+        const source_options: zabt.oci.RegistryOptions = .{
             .plain_http = endpoint.plain_http,
             .additional_ca = if (endpoint.additional_ca_file) |path|
                 .{ .file_path = path }
@@ -390,7 +390,7 @@ pub const Runtime = struct {
     /// deadline, and then constructs the destination boundary.
     pub fn openRegistryDestination(
         self: *Runtime,
-        reference: wabt.oci.RegistryReference,
+        reference: zabt.oci.RegistryReference,
         endpoint: options_mod.EndpointOptions,
     ) !RegistryDestinationHandle {
         const now_ns = self.nowNs();
@@ -406,7 +406,7 @@ pub const Runtime = struct {
         var owned_secret: ?OwnedSecret = null;
         defer if (owned_secret) |*secret| secret.deinit();
 
-        const credential_policy: wabt.oci.CredentialPolicy = switch (endpoint.credentials) {
+        const credential_policy: zabt.oci.CredentialPolicy = switch (endpoint.credentials) {
             .discover => blk: {
                 self.counters.credential_discoveries += 1;
                 break :blk .discover;
@@ -434,15 +434,15 @@ pub const Runtime = struct {
             } },
         };
 
-        const tracked_files: wabt.oci.auth.FileReader = .{
+        const tracked_files: zabt.oci.auth.FileReader = .{
             .context = self,
             .read = trackedFileRead,
         };
-        const tracked_process: wabt.oci.auth.ProcessRunner = .{
+        const tracked_process: zabt.oci.auth.ProcessRunner = .{
             .context = self,
             .run = trackedProcessRun,
         };
-        const destination_options: wabt.oci.RegistryDestinationOptions = .{
+        const destination_options: zabt.oci.RegistryDestinationOptions = .{
             .plain_http = endpoint.plain_http,
             .additional_ca = if (endpoint.additional_ca_file) |path|
                 .{ .file_path = path }
@@ -519,10 +519,10 @@ fn createProductionSource(
     _: ?*anyopaque,
     io: std.Io,
     allocator: std.mem.Allocator,
-    reference: wabt.oci.RegistryReference,
-    source_options: wabt.oci.RegistryOptions,
-) !wabt.oci.RegistrySource {
-    return wabt.oci.RegistrySource.init(
+    reference: zabt.oci.RegistryReference,
+    source_options: zabt.oci.RegistryOptions,
+) !zabt.oci.RegistrySource {
+    return zabt.oci.RegistrySource.init(
         io,
         allocator,
         reference,
@@ -532,9 +532,9 @@ fn createProductionSource(
 
 const OwnedRegistryDestination = struct {
     allocator: std.mem.Allocator,
-    value: wabt.oci.RegistryDestination,
+    value: zabt.oci.RegistryDestination,
 
-    fn asTransport(self: *OwnedRegistryDestination) wabt.oci.Destination {
+    fn asTransport(self: *OwnedRegistryDestination) zabt.oci.Destination {
         return self.value.asTransport();
     }
 
@@ -549,14 +549,14 @@ fn createProductionDestination(
     _: ?*anyopaque,
     io: std.Io,
     allocator: std.mem.Allocator,
-    reference: wabt.oci.RegistryReference,
-    destination_options: wabt.oci.RegistryDestinationOptions,
+    reference: zabt.oci.RegistryReference,
+    destination_options: zabt.oci.RegistryDestinationOptions,
 ) !RegistryDestinationHandle {
     const owned = try allocator.create(OwnedRegistryDestination);
     errdefer allocator.destroy(owned);
     owned.* = .{
         .allocator = allocator,
-        .value = try wabt.oci.RegistryDestination.init(
+        .value = try zabt.oci.RegistryDestination.init(
             io,
             allocator,
             reference,
@@ -572,9 +572,9 @@ fn trackedFileRead(
     io: std.Io,
     path: []const u8,
     limit: usize,
-) wabt.oci.auth.FileReadError![]u8 {
+) zabt.oci.auth.FileReadError![]u8 {
     _ = context;
-    const default_reader: wabt.oci.auth.FileReader = .{};
+    const default_reader: zabt.oci.auth.FileReader = .{};
     return default_reader.read(
         default_reader.context,
         allocator,
@@ -592,10 +592,10 @@ fn trackedProcessRun(
     stdin_data: []const u8,
     max_output: usize,
     timeout_ns: u64,
-) wabt.oci.auth.ProcessError!wabt.oci.auth.ProcessResult {
+) zabt.oci.auth.ProcessError!zabt.oci.auth.ProcessResult {
     const self: *Runtime = @ptrCast(@alignCast(context.?));
     self.counters.helper_runs += 1;
-    const default_runner: wabt.oci.auth.ProcessRunner = .{};
+    const default_runner: zabt.oci.auth.ProcessRunner = .{};
     return default_runner.run(
         default_runner.context,
         allocator,
@@ -621,9 +621,9 @@ test "caller-owned secrets avoid stdin and are not retained by runtime" {
             context: ?*anyopaque,
             _: std.Io,
             _: std.mem.Allocator,
-            _: wabt.oci.RegistryReference,
-            source_options: wabt.oci.RegistryOptions,
-        ) !wabt.oci.RegistrySource {
+            _: zabt.oci.RegistryReference,
+            source_options: zabt.oci.RegistryOptions,
+        ) !zabt.oci.RegistrySource {
             const self: *@This() = @ptrCast(@alignCast(context.?));
             self.saw_secret = switch (source_options.credential_policy) {
                 .supplied => |credential| switch (credential) {
@@ -647,7 +647,7 @@ test "caller-owned secrets avoid stdin and are not retained by runtime" {
         .context = &factory,
         .create_fn = CallerFactory.create,
     };
-    const parsed = try wabt.oci.parseReference(
+    const parsed = try zabt.oci.parseReference(
         "registry.example/team/app:tag",
         .source,
     );

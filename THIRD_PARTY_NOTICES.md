@@ -14,11 +14,11 @@ The upstream source files are:
 - `packages/miz/src/oci/layout.zig`
 - `packages/miz/src/oci/copy.zig`
 
-The corresponding WABT destinations are under `src/oci/`, with the detailed
+The corresponding Zabt destinations are under `src/oci/`, with the detailed
 source-to-destination mapping recorded in
 [`SOURCE_PROVENANCE.md`](SOURCE_PROVENANCE.md).
 
-The WABT adaptation excludes miz's disk-image, filesystem, archive, QEMU,
+The Zabt adaptation excludes miz's disk-image, filesystem, archive, QEMU,
 authentication, registry, signing, and related subsystems. It also replaces
 miz's reference spelling, separates artifact-capable validation from strict
 container-image validation, centralizes bounded graph planning, and rejects
@@ -41,11 +41,11 @@ data:
 - Distribution registry v3.1.1, Apache License 2.0
 - Rust 1.97.0/rustup 1.28.2, used only as the pinned wkg build toolchain
 
-Their binaries and source trees are not redistributed, linked into WABT, or
+Their binaries and source trees are not redistributed, linked into Zabt, or
 required by normal builds, tests, packages, or runtime use; they are not
 runtime dependencies. Exact source and release URLs, checksums, versions,
 commands, and generated hashes are recorded in
 [`SOURCE_PROVENANCE.md`](SOURCE_PROVENANCE.md) and
 [`src/fixtures/oci/manifest.json`](src/fixtures/oci/manifest.json). These
 notices describe the fixture production boundary and do not apply third-party
-licenses to WABT as a whole.
+licenses to Zabt as a whole.

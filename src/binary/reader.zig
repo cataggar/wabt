@@ -1496,7 +1496,7 @@ test "the tag section is accepted between the memory and global sections" {
     //           (global $g i32 (i32.const 0)) (func (export "f")))
     // Sections come out as 1, 3, 5, 13, 6, 7, 10 -- the tag section has id 13
     // but is ordered between memory (5) and global (6). Sorting it by its id
-    // instead put it after every other section, so wabt rejected every module
+    // instead put it after every other section, so zabt rejected every module
     // with a tag as `InvalidSection`, including its own writer's output.
     const allocator = std.testing.allocator;
     const src = [_]u8{

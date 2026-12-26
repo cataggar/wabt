@@ -1,7 +1,7 @@
 //! Test-only synthesizers that produce a splice-shaped (adapter,
 //! embed) pair from scratch.
 //!
-//! The wabt adapter splicer (`adapter.zig::splice`) is exercised in
+//! The zabt adapter splicer (`adapter.zig::splice`) is exercised in
 //! three layers today:
 //!
 //!   1. Per-module unit tests (`decode.zig`, `core_imports.zig`,
@@ -151,7 +151,7 @@ pub const EXTRA_STRING_EMBED_CT_SECTION_NAME =
 /// WIT for an embed that imports a resource-bearing iface whose
 /// method signature references a resource *from another interface*
 /// via `use` (a `borrow<handle>` arg where `handle` lives in `dep`).
-/// Regression fixture for cataggar/wabt#241.
+/// Regression fixture for wazig-dev/zabt#241.
 ///
 /// This is the minimal shape of `wasi:http/types` — whose body
 /// `use`s `pollable` (wasi:io/poll), `input-stream`/`output-stream`
@@ -204,7 +204,7 @@ pub const EXTRA_RESOURCE_EMBED_CT_SECTION_NAME =
     "component-type:docs:res@0.1.0:res:encoded world";
 
 /// Metadata and flattened core-import names for the direct-resource
-/// regression fixture used by cataggar/wabt#328. The core import
+/// regression fixture used by wazig-dev/zabt#328. The core import
 /// order intentionally differs from the WIT declaration order.
 const DIRECT_RESOURCE_EMBED_WIT =
     \\package fixtures:resources@0.2.10;
@@ -1025,7 +1025,7 @@ pub fn buildSyntheticReactorEmbedWithSecondary(allocator: Allocator) ![]u8 {
 /// Build a synthetic command-shape embed core wasm that imports a
 /// non-WASI namespace whose iface body declares a func with a
 /// **Defined** result type (`result<u32, u32>`). Regression fixture
-/// for cataggar/wabt#228 — see `EXTRA_DEFINED_EMBED_WIT`.
+/// for wazig-dev/zabt#228 — see `EXTRA_DEFINED_EMBED_WIT`.
 ///
 /// Imports:
 ///   * `wasi_snapshot_preview1.fd_write`     (func, () -> i32)
@@ -1135,7 +1135,7 @@ pub fn buildSyntheticEmbedWithExtraDefinedImport(allocator: Allocator) ![]u8 {
 /// Build a synthetic command-shape embed core wasm that imports a
 /// non-WASI namespace whose iface body declares a func needing
 /// canon-lower opts (memory + string_encoding). Regression fixture
-/// for cataggar/wabt#230 — see `EXTRA_STRING_EMBED_WIT`.
+/// for wazig-dev/zabt#230 — see `EXTRA_STRING_EMBED_WIT`.
 ///
 /// Imports:
 ///   * `wasi_snapshot_preview1.fd_write`     (func, () -> i32)
@@ -1262,7 +1262,7 @@ pub fn buildSyntheticEmbedWithExtraStringImport(allocator: Allocator) ![]u8 {
 /// Build a synthetic command-shape embed core wasm that imports a
 /// resource-bearing namespace whose method sig references a resource
 /// from *another* interface via `use` (cross-iface alias) plus an
-/// `option<string>` arg. Regression fixture for cataggar/wabt#241 —
+/// `option<string>` arg. Regression fixture for wazig-dev/zabt#241 —
 /// see `EXTRA_RESOURCE_EMBED_WIT`.
 ///
 /// Imports:

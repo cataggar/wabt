@@ -1,6 +1,6 @@
 //! Shared helpers for embedding a `component-type:<world>` custom
-//! section into a core wasm. Used by both `wabt component embed` and
-//! `wabt component new` (the latter embeds on the fly when given a WIT
+//! section into a core wasm. Used by both `zabt component embed` and
+//! `zabt component new` (the latter embeds on the fly when given a WIT
 //! path, collapsing the embed+new pipeline into a single call).
 
 const std = @import("std");

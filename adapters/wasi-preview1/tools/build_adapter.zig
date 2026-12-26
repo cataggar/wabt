@@ -16,31 +16,31 @@
 //! Pipeline:
 //!
 //!   1. Read every `.wat` fragment in order and concatenate.
-//!   2. Parse + validate via `wabt.text.Parser.parseModule` +
-//!      `wabt.Validator.validate` (same path as `wabt text parse`).
+//!   2. Parse + validate via `zabt.text.Parser.parseModule` +
+//!      `zabt.Validator.validate` (same path as `zabt text parse`).
 //!   3. Parse the WIT layout under `<wit-dir>` via
-//!      `wabt.component.wit.resolver.parseLayout` and encode the
+//!      `zabt.component.wit.resolver.parseLayout` and encode the
 //!      `<world-name>` world via
-//!      `wabt.component.wit.metadata_encode.encodeWorldFromResolver`.
+//!      `zabt.component.wit.metadata_encode.encodeWorldFromResolver`.
 //!   4. Append the encoded world payload as a
-//!      `component-type:wabt:wasi-preview1@0.0.0:<world>:encoded world`
+//!      `component-type:zabt:wasi-preview1@0.0.0:<world>:encoded world`
 //!      custom section to the module before serialisation.
-//!   5. Serialise via `wabt.binary.writer.writeModule`.
+//!   5. Serialise via `zabt.binary.writer.writeModule`.
 //!   6. Write the bytes to the output path.
 //!   7. Self-check by re-parsing the output through
-//!      `wabt.component.adapter.decode.parseFromAdapterCore` so a
+//!      `zabt.component.adapter.decode.parseFromAdapterCore` so a
 //!      broken section-name / encoded-world payload surfaces here
-//!      rather than at `wabt component new` time.
+//!      rather than at `zabt component new` time.
 
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 /// Custom-section name prefix. The splicer's
 /// `decode.extractEncodedWorld` accepts any section whose name
 /// starts with `component-type:` (see
 /// `src/component/adapter/decode.zig:138`), so the suffix is for
 /// human readability only.
-const ct_section_name_prefix = "component-type:wabt:wasi-preview1@0.0.0:";
+const ct_section_name_prefix = "component-type:zabt:wasi-preview1@0.0.0:";
 const ct_section_name_suffix = ":encoded world";
 
 pub fn main(init: std.process.Init) !void {
@@ -71,7 +71,7 @@ pub fn main(init: std.process.Init) !void {
 
     const cwd = std.Io.Dir.cwd();
 
-    // Concatenate every fragment in argv order. `wabt.text.Parser`
+    // Concatenate every fragment in argv order. `zabt.text.Parser`
     // operates on a single source buffer; fragments are line-aligned
     // so a `\n` separator between them keeps source positions sane
     // in any error report.
@@ -82,7 +82,7 @@ pub fn main(init: std.process.Init) !void {
             init.io,
             frag_path,
             gpa,
-            std.Io.Limit.limited(wabt.max_input_file_size),
+            std.Io.Limit.limited(zabt.max_input_file_size),
         ) catch |err| {
             std.debug.print(
                 "build_adapter: cannot read '{s}': {any}\n",
@@ -107,7 +107,7 @@ pub fn main(init: std.process.Init) !void {
     }
     const source = source_buf.items;
 
-    var module = wabt.text.Parser.parseModule(gpa, source) catch |err| {
+    var module = zabt.text.Parser.parseModule(gpa, source) catch |err| {
         std.debug.print(
             "build_adapter: parse concatenated fragments: {any}\n",
             .{err},
@@ -116,7 +116,7 @@ pub fn main(init: std.process.Init) !void {
     };
     defer module.deinit();
 
-    wabt.Validator.validate(&module, .{}) catch |err| {
+    zabt.Validator.validate(&module, .{}) catch |err| {
         std.debug.print(
             "build_adapter: validate concatenated fragments: {any}\n",
             .{err},
@@ -132,7 +132,7 @@ pub fn main(init: std.process.Init) !void {
     defer resolver_arena.deinit();
     const ar = resolver_arena.allocator();
 
-    const resolver = wabt.component.wit.resolver.parseLayout(ar, init.io, wit_dir) catch |err| {
+    const resolver = zabt.component.wit.resolver.parseLayout(ar, init.io, wit_dir) catch |err| {
         std.debug.print(
             "build_adapter: parsing WIT layout '{s}': {s}\n",
             .{ wit_dir, @errorName(err) },
@@ -140,7 +140,7 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(1);
     };
 
-    const ct_payload = wabt.component.wit.metadata_encode.encodeWorldFromResolver(
+    const ct_payload = zabt.component.wit.metadata_encode.encodeWorldFromResolver(
         gpa,
         resolver,
         world_name,
@@ -165,7 +165,7 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(1);
     };
 
-    const wasm = wabt.binary.writer.writeModule(gpa, &module) catch |err| {
+    const wasm = zabt.binary.writer.writeModule(gpa, &module) catch |err| {
         std.debug.print(
             "build_adapter: encode module to wasm: {any}\n",
             .{err},
@@ -176,11 +176,11 @@ pub fn main(init: std.process.Init) !void {
 
     // Sanity check: the produced bytes must be consumable by the
     // adapter splicer's `decode.parseFromAdapterCore`. Without this
-    // we'd ship an adapter that fails at `wabt component new` time
+    // we'd ship an adapter that fails at `zabt component new` time
     // with a confusing `MissingEncodedWorld` / `UnsupportedAdapterShape`.
     var verify_arena = std.heap.ArenaAllocator.init(gpa);
     defer verify_arena.deinit();
-    _ = wabt.component.adapter.decode.parseFromAdapterCore(verify_arena.allocator(), wasm) catch |err| {
+    _ = zabt.component.adapter.decode.parseFromAdapterCore(verify_arena.allocator(), wasm) catch |err| {
         std.debug.print(
             "build_adapter: produced adapter failed self-check (decode.parseFromAdapterCore): {s}\n",
             .{@errorName(err)},

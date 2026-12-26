@@ -1,24 +1,24 @@
-//! `wabt component objdump` — print a structural summary of a
+//! `zabt component objdump` — print a structural summary of a
 //! WebAssembly Component Model binary.
 //!
-//! Mirrors `wabt module objdump` (src/tools/objdump.zig) but drives off
-//! `wabt.component.loader.load(...)`. Because the loader drops custom
+//! Mirrors `zabt module objdump` (src/tools/objdump.zig) but drives off
+//! `zabt.component.loader.load(...)`. Because the loader drops custom
 //! sections (src/component/loader.zig:171-174), we do a separate
 //! lightweight section walk to also surface section-order and
 //! custom-section names.
 
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 pub const usage =
-    \\Usage: wabt component objdump [options] <file.wasm>
+    \\Usage: zabt component objdump [options] <file.wasm>
     \\
     \\Dump a structural summary of a WebAssembly Component Model binary.
     \\The summary is always written to stdout.
     \\
     \\Options:
     \\  -o, --output <file>   Re-emit the decoded component to <file> (a
-    \\                        load -> encode round-trip through wabt's
+    \\                        load -> encode round-trip through zabt's
     \\                        component loader + writer), to unblock
     \\                        round-trip testing. The verbatim loader
     \\                        preserves the physical section order and
@@ -107,7 +107,7 @@ fn walkSections(allocator: std.mem.Allocator, bytes: []const u8) WalkError!Walk 
         const id_byte = bytes[pos];
         pos += 1;
 
-        const leb = wabt.leb128.readU32Leb128(bytes[pos..]) catch |err| switch (err) {
+        const leb = zabt.leb128.readU32Leb128(bytes[pos..]) catch |err| switch (err) {
             error.Overflow => return error.Overflow,
             error.UnexpectedEnd => return error.UnexpectedEnd,
         };
@@ -127,7 +127,7 @@ fn walkSections(allocator: std.mem.Allocator, bytes: []const u8) WalkError!Walk 
         if (id == .custom) {
             custom_count += 1;
             // Custom section payload starts with a LEB-prefixed name.
-            const name_leb = wabt.leb128.readU32Leb128(bytes[section_start..]) catch |err| switch (err) {
+            const name_leb = zabt.leb128.readU32Leb128(bytes[section_start..]) catch |err| switch (err) {
                 error.Overflow => return error.Overflow,
                 error.UnexpectedEnd => return error.UnexpectedEnd,
             };
@@ -168,7 +168,7 @@ pub fn dump(allocator: std.mem.Allocator, bytes: []const u8) DumpError![]u8 {
     defer arena.deinit();
     const arena_alloc = arena.allocator();
 
-    const comp = wabt.component.loader.load(bytes, arena_alloc) catch |err| switch (err) {
+    const comp = zabt.component.loader.load(bytes, arena_alloc) catch |err| switch (err) {
         error.DuplicateSection,
         error.DuplicateName,
         error.DuplicateAttribute,
@@ -201,7 +201,7 @@ pub fn dump(allocator: std.mem.Allocator, bytes: []const u8) DumpError![]u8 {
     }
 
     return std.fmt.allocPrint(allocator,
-        \\wabt component objdump:
+        \\zabt component objdump:
         \\
         \\Section order:        {s}
         \\Core modules:         {d}
@@ -243,7 +243,7 @@ pub const ReemitError = DumpError || error{ValueTooLarge};
 pub fn reemit(allocator: std.mem.Allocator, bytes: []const u8) ReemitError![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    const comp = wabt.component.loader.loadVerbatim(bytes, arena.allocator()) catch |err| switch (err) {
+    const comp = zabt.component.loader.loadVerbatim(bytes, arena.allocator()) catch |err| switch (err) {
         error.DuplicateSection,
         error.DuplicateName,
         error.DuplicateAttribute,
@@ -251,7 +251,7 @@ pub fn reemit(allocator: std.mem.Allocator, bytes: []const u8) ReemitError![]u8 
         => return error.InvalidEncoding,
         else => |load_err| return load_err,
     };
-    return wabt.component.writer.encode(allocator, &comp);
+    return zabt.component.writer.encode(allocator, &comp);
 }
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
@@ -280,11 +280,11 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const in_path = input_file orelse {
-        std.debug.print("error: no input file. Use `wabt component objdump help` for usage.\n", .{});
+        std.debug.print("error: no input file. Use `zabt component objdump help` for usage.\n", .{});
         std.process.exit(1);
     };
 
-    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(wabt.max_input_file_size)) catch |err| {
+    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(zabt.max_input_file_size)) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
     };
@@ -345,7 +345,7 @@ test "dump renders summary block for minimal component with one custom section" 
     const out = try dump(std.testing.allocator, &bytes);
     defer std.testing.allocator.free(out);
 
-    try std.testing.expect(std.mem.indexOf(u8, out, "wabt component objdump:") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out, "zabt component objdump:") != null);
     try std.testing.expect(std.mem.indexOf(u8, out, "Section order:        custom") != null);
     try std.testing.expect(std.mem.indexOf(u8, out, "Core modules:         0") != null);
     try std.testing.expect(std.mem.indexOf(u8, out, "Custom sections:      1 (wit-component)") != null);

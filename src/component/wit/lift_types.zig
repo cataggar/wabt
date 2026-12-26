@@ -9,7 +9,7 @@
 //! `TypeSlot.typedef` in the *embed* body — an index that is undefined
 //! (and usually colliding) in the wrapping component's type space.
 //! Emitting it verbatim produces an invalid component
-//! (`type index N is not a defined type`; cataggar/wabt#246).
+//! (`type index N is not a defined type`; wazig-dev/zabt#246).
 //!
 //! This pass hoists each such compound into a freshly-defined
 //! component-level `TypeDef` (recursing into nested value types) and

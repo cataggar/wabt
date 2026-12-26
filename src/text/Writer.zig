@@ -1187,7 +1187,7 @@ test "write module with data" {
 }
 
 /// Round-trips a module through the binary reader and back out as text, which
-/// is the path `wabt text print` takes.
+/// is the path `zabt text print` takes.
 fn printBinary(alloc: std.mem.Allocator, bytes: []const u8) ![]u8 {
     var module = try @import("../binary/reader.zig").readModule(alloc, bytes);
     defer module.deinit();
@@ -1614,7 +1614,7 @@ test "a table prints the initializer it was given" {
     // Every one of these is `wasm-tools parse` v1.250.0 output, and every
     // expected line is what `wasm-tools print` says about it. A table's
     // initializer was decoded and re-encoded but never printed, so the
-    // text wabt wrote said less than the module it came from -- and for a
+    // text zabt wrote said less than the module it came from -- and for a
     // non-defaultable element type, said something that no longer
     // validates.
     const cases = [_]struct { bytes: []const u8, expect: []const u8 }{

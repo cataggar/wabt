@@ -1,7 +1,7 @@
-//! `wabt module optimize` — run behavior-preserving optimizations on a core
+//! `zabt module optimize` — run behavior-preserving optimizations on a core
 //! WebAssembly module.
 //!
-//! Runs a fixed, deterministic sequence of IR passes via `wabt.Optimizer`:
+//! Runs a fixed, deterministic sequence of IR passes via `zabt.Optimizer`:
 //!   1. Constant folding (i32/i64 arithmetic, bitwise, shift/rotate, comparisons)
 //!   2. Control-flow simplification (nop removal, constant-condition if/br_if, trivial blocks)
 //!   3. Dead-code elimination (unreachable instructions after unconditional transfers)
@@ -12,10 +12,10 @@
 
 const builtin = @import("builtin");
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 pub const usage =
-    \\Usage: wabt module optimize [options] <file.wasm> -o <output.wasm>
+    \\Usage: zabt module optimize [options] <file.wasm> -o <output.wasm>
     \\
     \\Run behavior-preserving optimizations on a core WebAssembly module:
     \\  1. Constant folding (i32/i64 arithmetic, bitwise, shift/rotate, comparisons)
@@ -33,13 +33,13 @@ pub const usage =
     \\
 ;
 
-/// Optimize a core WebAssembly module binary using `wabt.Optimizer`.
+/// Optimize a core WebAssembly module binary using `zabt.Optimizer`.
 pub fn optimizeBytes(
     allocator: std.mem.Allocator,
     wasm_bytes: []const u8,
-    options: wabt.Optimizer.Options,
-) wabt.Optimizer.Error![]u8 {
-    return wabt.Optimizer.optimize(allocator, wasm_bytes, options);
+    options: zabt.Optimizer.Options,
+) zabt.Optimizer.Error![]u8 {
+    return zabt.Optimizer.optimize(allocator, wasm_bytes, options);
 }
 
 /// Returns true when `in_path` and `out_path` refer to the same path string
@@ -76,7 +76,7 @@ pub const ParsedCommand = union(enum) {
     optimize: struct {
         input_file: []const u8,
         output_file: []const u8,
-        options: wabt.Optimizer.Options,
+        options: zabt.Optimizer.Options,
     },
 };
 
@@ -90,7 +90,7 @@ pub fn parseArgs(
 
     var input_file: ?[]const u8 = null;
     var output_file: ?[]const u8 = null;
-    var options: wabt.Optimizer.Options = .{};
+    var options: zabt.Optimizer.Options = .{};
 
     var i: usize = 0;
     while (i < sub_args.len) : (i += 1) {
@@ -113,14 +113,14 @@ pub fn parseArgs(
             options.custom_sections = .strip;
         } else if (std.mem.startsWith(u8, arg, "-")) {
             stderr.print(
-                "error: unknown option '{s}'. Use 'wabt module optimize help' for usage.\n",
+                "error: unknown option '{s}'. Use 'zabt module optimize help' for usage.\n",
                 .{arg},
             ) catch {};
             return error.InvalidArgs;
         } else {
             if (input_file != null) {
                 stderr.print(
-                    "error: unexpected positional argument '{s}'. Use 'wabt module optimize help' for usage.\n",
+                    "error: unexpected positional argument '{s}'. Use 'zabt module optimize help' for usage.\n",
                     .{arg},
                 ) catch {};
                 return error.InvalidArgs;
@@ -130,12 +130,12 @@ pub fn parseArgs(
     }
 
     const in_path = input_file orelse {
-        stderr.print("error: no input file. Use 'wabt module optimize help' for usage.\n", .{}) catch {};
+        stderr.print("error: no input file. Use 'zabt module optimize help' for usage.\n", .{}) catch {};
         return error.InvalidArgs;
     };
 
     const out_path = output_file orelse {
-        stderr.print("error: optimize requires -o <output.wasm>. Use 'wabt module optimize help' for usage.\n", .{}) catch {};
+        stderr.print("error: optimize requires -o <output.wasm>. Use 'zabt module optimize help' for usage.\n", .{}) catch {};
         return error.InvalidArgs;
     };
 
@@ -175,7 +175,7 @@ pub fn writeOutputAtomic(
         const suffix = std.fmt.bytesToHex(random, .lower);
         const candidate = try std.fmt.allocPrint(
             allocator,
-            ".wabt-optimize-{s}.tmp",
+            ".zabt-optimize-{s}.tmp",
             .{suffix},
         );
         const file = parent.createFile(io, candidate, .{
@@ -250,7 +250,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
         init.io,
         in_path,
         alloc,
-        std.Io.Limit.limited(wabt.max_input_file_size),
+        std.Io.Limit.limited(zabt.max_input_file_size),
     ) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
@@ -264,7 +264,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
                 .{ in_path, err },
             ),
             error.ComponentNotSupported => std.debug.print(
-                "error: '{s}' is a WebAssembly component; 'wabt module optimize' only supports core modules (see 'wabt component' for component commands) ({any})\n",
+                "error: '{s}' is a WebAssembly component; 'zabt module optimize' only supports core modules (see 'zabt component' for component commands) ({any})\n",
                 .{ in_path, err },
             ),
             error.UnsupportedFeature => std.debug.print(
@@ -314,13 +314,13 @@ test "parseArgs handles help subword and valid options" {
     const basic = try parseArgs(&.{ "in.wasm", "-o", "out.wasm" }, &err_writer);
     try std.testing.expectEqualStrings("in.wasm", basic.optimize.input_file);
     try std.testing.expectEqualStrings("out.wasm", basic.optimize.output_file);
-    try std.testing.expectEqual(wabt.Optimizer.CustomSectionPolicy.reject, basic.optimize.options.custom_sections);
+    try std.testing.expectEqual(zabt.Optimizer.CustomSectionPolicy.reject, basic.optimize.options.custom_sections);
 
     err_writer = std.Io.Writer.fixed(&err_buf);
     const strip_eq = try parseArgs(&.{ "--strip-custom", "--output=out2.wasm", "in2.wasm" }, &err_writer);
     try std.testing.expectEqualStrings("in2.wasm", strip_eq.optimize.input_file);
     try std.testing.expectEqualStrings("out2.wasm", strip_eq.optimize.output_file);
-    try std.testing.expectEqual(wabt.Optimizer.CustomSectionPolicy.strip, strip_eq.optimize.options.custom_sections);
+    try std.testing.expectEqual(zabt.Optimizer.CustomSectionPolicy.strip, strip_eq.optimize.options.custom_sections);
 }
 
 test "parseArgs rejects missing input, missing output, unknown flags, and extra positionals" {
@@ -383,7 +383,7 @@ test "pathsAlias detects identical strings and canonical filesystem aliases" {
     try std.testing.expect(!pathsAlias(io, file_rel, other_rel));
 }
 
-test "optimizeBytes delegates to wabt.Optimizer.optimize" {
+test "optimizeBytes delegates to zabt.Optimizer.optimize" {
     const alloc = std.testing.allocator;
     const empty_wasm = [_]u8{ 0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00 };
 
@@ -419,6 +419,6 @@ test "writeOutputAtomic writes file and leaves no temporary files" {
 
     var iter = tmp.dir.iterate();
     while (try iter.next(io)) |entry| {
-        try std.testing.expect(!std.mem.startsWith(u8, entry.name, ".wabt-optimize-"));
+        try std.testing.expect(!std.mem.startsWith(u8, entry.name, ".zabt-optimize-"));
     }
 }

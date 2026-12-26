@@ -52,7 +52,7 @@ pub const Error = error{
     /// `delegate`, `catch_all`). Distinct from `UnsupportedOpcode` because
     /// this is a decision, not a backlog item: the legacy proposal was
     /// superseded by `try_table`/`throw_ref` before exception handling was
-    /// standardised, and wabt implements only the standardised form.
+    /// standardised, and zabt implements only the standardised form.
     /// See issue #356.
     LegacyExceptionsUnsupported,
     /// A lane index immediate selects a lane the operand shape does not have.
@@ -789,17 +789,17 @@ fn checkConstArrayNewFixed(
 ///
 /// These are declared in `Opcode.Code` and are real instructions, but they
 /// belong to the *first* exception-handling proposal, which was replaced by
-/// `try_table`/`throw_ref` before exception handling was standardised. wabt
+/// `try_table`/`throw_ref` before exception handling was standardised. zabt
 /// implements only the standardised form, so these are rejected as a matter
 /// of policy rather than sitting on the backlog:
 ///
 ///   * The reference implementation agrees. `wasm-tools` gates them behind an
 ///     explicit `legacy-exceptions` feature that is off by default and is not
 ///     part of `wasm3`, the standardised feature set.
-///   * Nothing else in wabt speaks legacy EH. `text/Lexer.zig` has keywords
+///   * Nothing else in zabt speaks legacy EH. `text/Lexer.zig` has keywords
 ///     for `try_table`, `throw`, `throw_ref` and the four catch clauses, but
 ///     none for `try`, `delegate` or `rethrow`, so validating them would
-///     create a validate-only path for modules wabt can neither author nor
+///     create a validate-only path for modules zabt can neither author nor
 ///     print.
 ///   * `delegate` and `rethrow` need frame-relative label rewriting and a
 ///     handler stack that `try_table` does not, so supporting them costs
@@ -6290,7 +6290,7 @@ test "every declared single-byte opcode is handled or explicitly unsupported" {
 
 test "ref.eq is a declared opcode, not a malformed encoding (issue #350)" {
     // 0xd3 was absent from Opcode.Code while text/Parser.zig emitted it, so
-    // wabt rejected its own output and told the author the source was
+    // zabt rejected its own output and told the author the source was
     // malformed. It must classify like its neighbours: a real instruction
     // that is not type-checked yet, not a meaningless byte.
     const alloc = std.testing.allocator;
@@ -6519,7 +6519,7 @@ test "call_ref rejects a concrete callee whose signature is not the expected typ
     // The wrong-heap test above uses externref, which any funcref-shaped check
     // rejects. This one passes a *function* reference of a different concrete
     // type: only comparing against (ref null $t) catches it. Widening the
-    // callee expectation to funcref makes wabt accept a module that
+    // callee expectation to funcref makes zabt accept a module that
     // wasm-tools v1.250.0 rejects with "func 0 failed to validate".
     const alloc = std.testing.allocator;
     var module = Mod.Module.init(alloc);
@@ -7514,7 +7514,7 @@ test "a block signature may be a type index that needs more than one byte" {
 
 test "a try_table signature may be a type index that needs more than one byte" {
     // e53 of the fixed wasm-smith corpus: `try_table (type 64)`, the only
-    // one of the 200 corpus binaries `wabt module validate` rejected.
+    // one of the 200 corpus binaries `zabt module validate` rejected.
     const alloc = std.testing.allocator;
     // try_table (type 64) 0-clauses (i32.const 1) end drop end
     const body = [_]u8{ 0x1f, 0xc0, 0x00, 0x00, 0x41, 0x01, 0x0b, 0x1a, 0x0b };

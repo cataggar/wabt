@@ -1,8 +1,8 @@
-//! `wabt component <verb>` — dispatch component-model subcommands.
+//! `zabt component <verb>` — dispatch component-model subcommands.
 //!
 //! Mirrors the `wasm-tools component` two-token form so call sites
 //! using `wasm-tools component embed/new/compose` can swap to
-//! `wabt component embed/new/compose` without changing argv shape.
+//! `zabt component embed/new/compose` without changing argv shape.
 
 const std = @import("std");
 
@@ -12,7 +12,7 @@ const compose_cmd = @import("component_compose.zig");
 const objdump_cmd = @import("component_objdump.zig");
 
 pub const usage =
-    \\Usage: wabt component <verb> [args...]
+    \\Usage: zabt component <verb> [args...]
     \\
     \\Component-model subcommands:
     \\  embed          Embed a `component-type` custom section into a core wasm
@@ -20,7 +20,7 @@ pub const usage =
     \\  compose        Link a consumer component's imports to provider exports
     \\  objdump        Dump a structural summary of a Component Model binary
     \\
-    \\Run `wabt help component <verb>` for verb-specific help.
+    \\Run `zabt help component <verb>` for verb-specific help.
     \\
 ;
 
@@ -43,11 +43,11 @@ pub fn parseVerb(s: []const u8) ?Verb {
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     if (sub_args.len == 0) {
-        std.debug.print("error: missing component verb — try `wabt help component`\n", .{});
+        std.debug.print("error: missing component verb — try `zabt help component`\n", .{});
         std.process.exit(1);
     }
     const verb = parseVerb(sub_args[0]) orelse {
-        std.debug.print("error: unknown component verb '{s}' — try `wabt help component`\n", .{sub_args[0]});
+        std.debug.print("error: unknown component verb '{s}' — try `zabt help component`\n", .{sub_args[0]});
         std.process.exit(1);
     };
     const verb_args = sub_args[1..];

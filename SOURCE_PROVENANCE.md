@@ -1,5 +1,15 @@
 # Source Provenance
 
+## WABT
+
+- **Upstream:** [WebAssembly/wabt](https://github.com/WebAssembly/wabt)
+- **Relationship:** Zabt is a fork of WABT, rewritten in Zig. It shares no
+  C++ code with upstream. The legacy golden tests under `test/` were carried
+  over from upstream.
+- **License:** Apache 2.0; see [`LICENSE`](LICENSE)
+- **Former name:** this project was developed as `cataggar/wabt` until
+  version 3.0.0-dev.21.
+
 ## miz OCI foundation
 
 - **Upstream:** [cataggar/miz](https://github.com/cataggar/miz)
@@ -7,9 +17,9 @@
 - **Pinned source tree:** <https://github.com/cataggar/miz/tree/669a27982b376311f558e820b69e9a692735b0cd/packages/miz/src/oci>
 - **License:** MIT; see [`LICENSES/miz-MIT.txt`](LICENSES/miz-MIT.txt)
 
-The following paths identify the pinned sources and their WABT destinations:
+The following paths identify the pinned sources and their Zabt destinations:
 
-| Pinned miz source | WABT destination |
+| Pinned miz source | Zabt destination |
 | --- | --- |
 | `packages/miz/src/oci/content.zig` | `src/oci/content.zig` |
 | `packages/miz/src/oci/reference.zig` | `src/oci/reference.zig` |
@@ -22,7 +32,7 @@ The following paths identify the pinned sources and their WABT destinations:
 
 The adaptation does not copy miz's `oci.zig` facade wholesale or its registry,
 image, layer, filesystem, bundle, snapshot, repack, signing, disk-image, or
-QEMU integrations. WABT's implementation uses
+QEMU integrations. Zabt's implementation uses
 scheme-less explicit registry references, artifact-capable generic
 validation, one bounded graph planner, and explicit rejection of
 subject-bearing and unknown graph nodes.
@@ -30,7 +40,7 @@ subject-bearing and unknown graph nodes.
 `src/oci/auth.zig` adapts miz's bounded RFC 9110 challenge parser, Docker and
 containers credential-file matching, credential-helper protocol, Basic
 authorization construction, token-response parsing, and token-cache ideas.
-WABT adds a mutually exclusive credential-policy union, caller-injected
+Zabt adds a mutually exclusive credential-policy union, caller-injected
 file/environment/process/token boundaries, cumulative parser bounds,
 duplicate-parameter rejection, exact normalized authority matching, strict
 base64 decoding, explicit unsupported identity-token handling, helper
@@ -41,15 +51,15 @@ policy.
 
 `src/oci/registry_http.zig` adapts miz's system-plus-additional CA loading,
 manual redirect handling, bounded `Retry-After` parsing, and deterministic
-backoff. WABT separates those mechanics from Distribution semantics and adds
+backoff. Zabt separates those mechanics from Distribution semantics and adds
 canonical origin policy, loopback-only explicit HTTP, authorization stripping,
 an injected backend/runtime boundary, absolute operation deadlines, scoped
 token-cache integration, secret-safe diagnostics, and explicit Zig 0.17
 socket-timeout capability reporting.
 
 `src/oci/registry.zig` materially adapts miz's registry resolve, manifest,
-blob, and tag-list read paths behind WABT's repository-bound source and
-injected HTTP/authentication boundaries. WABT resolves tags from exact GET
+blob, and tag-list read paths behind Zabt's repository-bound source and
+injected HTTP/authentication boundaries. Zabt resolves tags from exact GET
 bytes once, derives immutable descriptors, uses digest-only follow-up
 requests, validates artifact-capable graphs, separates manifest reads from
 opaque blob streaming, enforces bounded same-origin pagination, and returns
@@ -62,7 +72,7 @@ cross-repository mount outcomes.
 The registry destination state and mount request shape adapt miz
 `Destination.prepareTransport`, `ensureBlob`, `tryMount`, `mountUrl`, and
 `resolveUploadLocation`, plus its spool/upload and manifest publication flow.
-WABT requires an explicit destination tag and independent destination
+Zabt requires an explicit destination tag and independent destination
 authentication context, re-verifies blob bytes before reuse and after a 201
 mount, percent-encodes mount parameters, and disables non-idempotent
 redirect/retry/authentication replay. Missing opaque blobs are streamed once
@@ -87,7 +97,7 @@ the four registry/layout copy pairing constructors, but not CLI/profile upload
 logic, deletion, signatures, or referrers.
 
 The transport `Source`, `Destination`, and transfer-counting callbacks adapt
-the corresponding pinned `transport.zig` contracts. WABT adds allocator-owned
+the corresponding pinned `transport.zig` contracts. Zabt adds allocator-owned
 bounded metadata, typed stage/commit results, centralized implementation
 adapters, a credential-free normalized registry identity for mount policy, and
 sanitized progress/failure events. Upload-session state remains owned by the
@@ -104,13 +114,13 @@ does not select a host platform.
 
 `src/oci/layout.zig` adapts miz `layout.Source.resolve`,
 `layout.Source.copyVerifiedTo`, `layout.Destination.ensureContent`,
-`layout.Destination.commitExact`, and its lock/temp helpers. WABT uses the
-frozen transport interfaces, `.wabt-oci-*` staging/temp names, generic
+`layout.Destination.commitExact`, and its lock/temp helpers. Zabt uses the
+frozen transport interfaces, `.zabt-oci-*` staging/temp names, generic
 artifact validation, bounded metadata reads, and separate missing-versus-
 corrupt blob errors. `src/oci/copy_engine.zig` adapts the dependency-first
 execution portion of miz `copy.resolvedToDestination`; `src/oci/copy.zig` and
 the registry source/destination methods provide thin constructors for all four
-pairings. Discovery remains exclusively in WABT's single `graph.planCopy`
+pairings. Discovery remains exclusively in Zabt's single `graph.planCopy`
 implementation and performs no platform selection. Registry roots resolved
 from tags retain their exact first response bytes and expose only
 credential-free origin/repository identity to destination mount policy.
@@ -122,7 +132,7 @@ credential-free origin/repository identity to destination mount policy.
 
 `src/oci/wasm.zig` implements these profile contracts with handcrafted,
 deterministic fixtures rather than copied upstream binaries. Wasm-v0 uses the
-versioned config media type and native WABT parsing for metadata. The generic
+versioned config media type and native Zabt parsing for metadata. The generic
 profile is the OCI 1.1/ORAS shape with the canonical empty JSON config; it is
 generic-OCI compatible but intentionally not accepted by wkg's Wasm-v0 config
 check. The OCI 1.0 ORAS shape is accepted for reads only. Tests do not invoke
@@ -177,13 +187,13 @@ offline verifier and default Zig tests consume only committed bytes.
   `669f0d9892da6ccd44a40954f39a3b929f4455d7ed02a806828346feac572834`.
   It is bound only to loopback and stores disposable data below the explicit
   interoperability state directory.
-- **Fixed realtime interposer:** WABT-owned source
+- **Fixed realtime interposer:** Zabt-owned source
   `scripts/oci/fixed_realtime.c`, SHA-256
   `6ff9857612af1f1ef6cdc33908026c6e804c3f65f00c204b907db3c0d5428fbe`,
   fixes only realtime clocks at `2026-09-19T00:00:00Z`; monotonic clocks
   remain real. Its generated binary hash is recorded in the fixture manifest.
 
-These programs are fixture/test producers, not linked WABT dependencies.
+These programs are fixture/test producers, not linked Zabt dependencies.
 Successful transport interoperability does not claim signature verification,
 runtime compatibility, production readiness, or general cross-runtime
 support.
@@ -193,7 +203,7 @@ The external qualification workflow runs the same
 Linux/arm64; there is no second schema adapter or interoperability runner. It
 builds the pinned producer set, starts the pinned registry binary directly on
 `127.0.0.1`, and compares every regenerated layout byte with the committed
-corpus twice. The expected generic-WABT-to-wkg rejection and all
+corpus twice. The expected generic-Zabt-to-wkg rejection and all
 digest-preserving registry/layout copy directions are part of that producer
 path. GitHub Actions state is confined below `RUNNER_TEMP`; local state must be
 below `/d`. The workflow has no Azure or other external registry credential

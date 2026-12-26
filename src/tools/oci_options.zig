@@ -1,5 +1,5 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 pub const max_deadline_ns: u64 = 24 * std.time.ns_per_hour;
 
@@ -232,7 +232,7 @@ pub const EndpointBuilder = struct {
 
     pub fn finish(
         self: EndpointBuilder,
-        reference: wabt.oci.Reference,
+        reference: zabt.oci.Reference,
     ) Error!?EndpointOptions {
         const registry = switch (reference) {
             .layout => {
@@ -538,7 +538,7 @@ test "duration input is bounded and resolves once" {
 }
 
 test "endpoint credential policies are explicit and conflicting inputs fail" {
-    const reference = try wabt.oci.parseReference("localhost:5000/team/app:tag", .source);
+    const reference = try zabt.oci.parseReference("localhost:5000/team/app:tag", .source);
 
     var basic: EndpointBuilder = .{};
     var basic_args = [_][]const u8{ "--username", "alice", "--password-stdin" };
@@ -613,7 +613,7 @@ test "endpoint credential policies are explicit and conflicting inputs fail" {
 }
 
 test "layout rejects registry options and plain HTTP is loopback only" {
-    const layout = try wabt.oci.parseReference("oci:layout:root", .source);
+    const layout = try zabt.oci.parseReference("oci:layout:root", .source);
     try std.testing.expect((try (EndpointBuilder{}).finish(layout)) == null);
 
     var layout_options: EndpointBuilder = .{};
@@ -626,7 +626,7 @@ test "layout rejects registry options and plain HTTP is loopback only" {
     var http_args = [_][]const u8{"--plain-http"};
     index = 0;
     try std.testing.expect(try insecure.consume(&http_args, &index, .single));
-    const remote = try wabt.oci.parseReference("registry.example/team/app@" ++ digest, .source);
+    const remote = try zabt.oci.parseReference("registry.example/team/app@" ++ digest, .source);
     try std.testing.expectError(error.InsecurePlainHttp, insecure.finish(remote));
 
     const loopbacks = [_][]const u8{
@@ -637,7 +637,7 @@ test "layout rejects registry options and plain HTTP is loopback only" {
     };
     for (loopbacks) |text| {
         try std.testing.expect((try insecure.finish(
-            try wabt.oci.parseReference(text, .source),
+            try zabt.oci.parseReference(text, .source),
         )).?.plain_http);
     }
 }

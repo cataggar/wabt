@@ -1,10 +1,10 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 const component_objdump = @import("component_objdump.zig");
 
 pub const usage =
-    \\Usage: wabt module objdump [options] <file.wasm>
+    \\Usage: zabt module objdump [options] <file.wasm>
     \\
     \\Dump information about sections in a WebAssembly binary.
     \\
@@ -15,7 +15,7 @@ pub const usage =
 
 /// Read a WebAssembly binary and produce a text summary of its sections.
 pub fn dump(allocator: std.mem.Allocator, wasm_bytes: []const u8) ![]u8 {
-    var module = try wabt.binary.reader.readModule(allocator, wasm_bytes);
+    var module = try zabt.binary.reader.readModule(allocator, wasm_bytes);
     defer module.deinit();
 
     return std.fmt.allocPrint(allocator,
@@ -70,11 +70,11 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const in_path = input_file orelse {
-        std.debug.print("error: no input file. Use `wabt module objdump help` for usage.\n", .{});
+        std.debug.print("error: no input file. Use `zabt module objdump help` for usage.\n", .{});
         std.process.exit(1);
     };
 
-    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(wabt.max_input_file_size)) catch |err| {
+    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(zabt.max_input_file_size)) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
     };
@@ -82,7 +82,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
 
     if (component_objdump.looksLikeComponent(source)) {
         std.debug.print(
-            "error: this looks like a Component Model binary — try `wabt component objdump`\n",
+            "error: this looks like a Component Model binary — try `zabt component objdump`\n",
             .{},
         );
         std.process.exit(1);

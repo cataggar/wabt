@@ -1737,7 +1737,7 @@ test "parse #195: every canonical wasi-* WIT file parses individually" {
         const src = if (has_pkg)
             f.content
         else
-            try std.fmt.allocPrint(ar, "package wabt:test@0.2.6;\n{s}", .{f.content});
+            try std.fmt.allocPrint(ar, "package zabt:test@0.2.6;\n{s}", .{f.content});
 
         var diag: ParseDiagnostic = .{};
         _ = parse(ar, src, &diag) catch |err| {

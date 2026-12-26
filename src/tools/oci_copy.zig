@@ -1,11 +1,11 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const options = @import("oci_options.zig");
 const output = @import("oci_output.zig");
 const runtime_mod = @import("oci_runtime.zig");
 
 pub const usage =
-    "Usage: wabt oci copy SOURCE DESTINATION [options]\n" ++
+    "Usage: zabt oci copy SOURCE DESTINATION [options]\n" ++
     "\n" ++
     "Copy one complete bounded OCI graph without platform selection.\n" ++
     "Registry destinations require an explicit tag or exact root digest.\n" ++
@@ -18,9 +18,9 @@ pub const usage =
 
 pub const Options = struct {
     source_text: []const u8,
-    source: wabt.oci.Reference,
+    source: zabt.oci.Reference,
     destination_text: []const u8,
-    destination: wabt.oci.Reference,
+    destination: zabt.oci.Reference,
     source_endpoint: ?options.EndpointOptions,
     destination_endpoint: ?options.EndpointOptions,
     json: bool = false,
@@ -48,7 +48,7 @@ pub const StdinRequests = struct {
     len: usize,
 };
 
-pub const Error = options.Error || wabt.oci.reference.Error ||
+pub const Error = options.Error || zabt.oci.reference.Error ||
     output.ExecutionError || error{
     MissingSource,
     MissingDestination,
@@ -86,8 +86,8 @@ pub fn parseArgs(args: []const []const u8) Error!Options {
     if (positional_count == 0) return error.MissingSource;
     if (positional_count == 1) return error.MissingDestination;
 
-    const source = try wabt.oci.parseReference(positionals[0].?, .source);
-    const destination = try wabt.oci.parseReference(positionals[1].?, .destination);
+    const source = try zabt.oci.parseReference(positionals[0].?, .source);
+    const destination = try zabt.oci.parseReference(positionals[1].?, .destination);
     return .{
         .source_text = positionals[0].?,
         .source = source,
@@ -133,7 +133,7 @@ pub fn execute(
             );
         },
         .layout => |reference| {
-            var source = wabt.oci.LayoutSource.init(
+            var source = zabt.oci.LayoutSource.init(
                 runtime.io,
                 runtime.allocator,
                 reference.path,
@@ -163,11 +163,11 @@ fn copyResolved(
     runtime: *runtime_mod.Runtime,
     parsed: Options,
     source_canonical: []const u8,
-    source: wabt.oci.Source,
-    root_descriptor: wabt.oci.Descriptor,
+    source: zabt.oci.Source,
+    root_descriptor: zabt.oci.Descriptor,
     root_descriptor_json: ?[]const u8,
 ) output.ExecutionError!void {
-    var plan = wabt.oci.planGraphCopy(
+    var plan = zabt.oci.planGraphCopy(
         runtime.allocator,
         source,
         .{
@@ -188,7 +188,7 @@ fn copyResolved(
                 parsed.destination_endpoint.?,
             ) catch |err| return output.mapCopyError(err);
             defer destination.deinit();
-            break :blk wabt.oci.copyPlannedGraph(
+            break :blk zabt.oci.copyPlannedGraph(
                 &plan,
                 source,
                 destination.asTransport(),
@@ -196,14 +196,14 @@ fn copyResolved(
             ) catch |err| return output.mapCopyError(err);
         },
         .layout => |reference| blk: {
-            var destination = wabt.oci.LayoutDestination.init(
+            var destination = zabt.oci.LayoutDestination.init(
                 runtime.io,
                 runtime.allocator,
                 reference.path,
             ) catch |err| return output.mapCopyError(err);
             defer destination.deinit();
             destination.failure_point = runtime.layout_failure_point;
-            break :blk wabt.oci.copyPlannedGraph(
+            break :blk zabt.oci.copyPlannedGraph(
                 &plan,
                 source,
                 destination.asTransport(),
@@ -248,7 +248,7 @@ fn copyResolved(
 
 fn immutableRegistryReferenceAlloc(
     allocator: std.mem.Allocator,
-    reference: wabt.oci.RegistryReference,
+    reference: zabt.oci.RegistryReference,
     digest: []const u8,
 ) ![]u8 {
     return std.fmt.allocPrint(
@@ -275,9 +275,9 @@ fn emit(
     parsed: Options,
     source_canonical: []const u8,
     destination_canonical: []const u8,
-    root_descriptor: wabt.oci.Descriptor,
+    root_descriptor: zabt.oci.Descriptor,
     root_details: RootDetails,
-    result: wabt.oci.TransferResult,
+    result: zabt.oci.TransferResult,
 ) output.ExecutionError!void {
     if (parsed.json) {
         return output.writeJson(runtime, output.CopyV1{
@@ -311,8 +311,8 @@ const RootDetails = struct {
 };
 
 fn describeRoot(
-    root_node: *const wabt.oci.graph.Node,
-    root_descriptor: wabt.oci.Descriptor,
+    root_node: *const zabt.oci.graph.Node,
+    root_descriptor: zabt.oci.Descriptor,
 ) RootDetails {
     return switch (root_node.view) {
         .index => .{},
@@ -322,7 +322,7 @@ fn describeRoot(
             .payload = if (manifest.layers.len == 1 and std.mem.eql(
                 u8,
                 manifest.layers[0].mediaType,
-                wabt.oci.wasm.media_type_wasm,
+                zabt.oci.wasm.media_type_wasm,
             ))
                 output.descriptor(manifest.layers[0])
             else
@@ -332,8 +332,8 @@ fn describeRoot(
 }
 
 fn validateDestinationDigest(
-    destination: wabt.oci.Reference,
-    root_descriptor: wabt.oci.Descriptor,
+    destination: zabt.oci.Reference,
+    root_descriptor: zabt.oci.Descriptor,
 ) output.ExecutionError!void {
     const selection = switch (destination) {
         .registry => |reference| reference.selection,
@@ -343,7 +343,7 @@ fn validateDestinationDigest(
         .tag => return,
         .digest => |digest| digest,
     };
-    const actual = wabt.oci.Digest.parse(root_descriptor.digest) catch
+    const actual = zabt.oci.Digest.parse(root_descriptor.digest) catch
         return error.InvalidContent;
     if (!actual.eql(expected)) return error.DestinationDigestMismatch;
 }

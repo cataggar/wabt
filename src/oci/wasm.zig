@@ -2,7 +2,7 @@
 //!
 //! `wasm_v0` matches oci-wasm v0.6.0's config contract. The `wasip1` and
 //! `wasip2` values are profile labels backed by native parsing evidence, not
-//! claims that WABT can execute the payload on a particular runtime.
+//! claims that Zabt can execute the payload on a particular runtime.
 //!
 //! The explicit `oci` profile is the OCI 1.1 generic-artifact shape used by
 //! ORAS: `artifactType: application/wasm`, the canonical empty JSON config,

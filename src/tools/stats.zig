@@ -1,8 +1,8 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 pub const usage =
-    \\Usage: wabt module stats [options] <file.wasm>
+    \\Usage: zabt module stats [options] <file.wasm>
     \\
     \\Print module statistics for a WebAssembly binary.
     \\
@@ -26,7 +26,7 @@ pub const Stats = struct {
 
 /// Read a WebAssembly binary and compute statistics.
 pub fn stats(allocator: std.mem.Allocator, wasm_bytes: []const u8) !Stats {
-    var module = try wabt.binary.reader.readModule(allocator, wasm_bytes);
+    var module = try zabt.binary.reader.readModule(allocator, wasm_bytes);
     defer module.deinit();
     return .{
         .types = module.module_types.items.len,
@@ -60,11 +60,11 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const in_path = input_file orelse {
-        std.debug.print("error: no input file. Use `wabt module stats help` for usage.\n", .{});
+        std.debug.print("error: no input file. Use `zabt module stats help` for usage.\n", .{});
         std.process.exit(1);
     };
 
-    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(wabt.max_input_file_size)) catch |err| {
+    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(zabt.max_input_file_size)) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
     };

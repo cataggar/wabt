@@ -1,5 +1,5 @@
 const std = @import("std");
-const oci = @import("wabt").oci;
+const oci = @import("zabt").oci;
 const auth = oci.auth;
 const content = oci.content;
 const copy = oci.copy;

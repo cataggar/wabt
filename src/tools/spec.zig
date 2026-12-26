@@ -1,4 +1,4 @@
-//! `wabt spec <verb>` — dispatch spec-test (.wast) subcommands.
+//! `zabt spec <verb>` — dispatch spec-test (.wast) subcommands.
 //!
 //! The `spec` subject covers WebAssembly spec testing: converting
 //! .wast assertion files to JSON commands, and structural validation
@@ -9,18 +9,18 @@ const std = @import("std");
 const json_from_wast_cmd = @import("json_from_wast.zig");
 
 pub const usage =
-    \\Usage: wabt spec <verb> [args...]
+    \\Usage: zabt spec <verb> [args...]
     \\
     \\Spec-test (.wast) subcommands:
     \\  to-json  Convert a .wast spec test to JSON + .wasm files (was wast2json / json-from-wast)
     \\
-    \\wabt does not execute WebAssembly. To run a .wast against an engine,
+    \\zabt does not execute WebAssembly. To run a .wast against an engine,
     \\convert it with `to-json` and use a runtime such as cataggar/wamr.
     \\
     \\Planned (not yet implemented — see #137):
     \\  validate  Structurally validate a .wast file
     \\
-    \\Run `wabt help spec <verb>` for verb-specific help.
+    \\Run `zabt help spec <verb>` for verb-specific help.
     \\
 ;
 
@@ -37,11 +37,11 @@ pub fn parseVerb(s: []const u8) ?Verb {
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     if (sub_args.len == 0) {
-        std.debug.print("error: missing spec verb — try `wabt help spec`\n", .{});
+        std.debug.print("error: missing spec verb — try `zabt help spec`\n", .{});
         std.process.exit(1);
     }
     const verb = parseVerb(sub_args[0]) orelse {
-        std.debug.print("error: unknown spec verb '{s}' — try `wabt help spec`\n", .{sub_args[0]});
+        std.debug.print("error: unknown spec verb '{s}' — try `zabt help spec`\n", .{sub_args[0]});
         std.process.exit(1);
     };
     const verb_args = sub_args[1..];

@@ -7,7 +7,7 @@
 //! stays at zero, so iovec scratch storage lands at low memory and
 //! writes silently no-op (or, under stricter runtimes, trap).
 //!
-//! Strategy (non-lazy path; the only one wabt currently uses):
+//! Strategy (non-lazy path; the only one zabt currently uses):
 //!
 //!  * Find `__stack_pointer` (mut i32 global named `__stack_pointer`
 //!    in the binary `name` section). No-op if absent.
@@ -30,7 +30,7 @@
 //! variant (wit-component's `lazy_stack_init_index` path) is not
 //! implemented here. It's an optimization that only kicks in when
 //! the main module *does* export `cabi_realloc`, which is rare for
-//! the wasip1 embeds wabt is built to wrap.
+//! the wasip1 embeds zabt is built to wrap.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

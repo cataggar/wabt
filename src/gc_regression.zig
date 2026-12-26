@@ -20,14 +20,14 @@ const ValidCase = struct {
 const InvalidWatCase = struct {
     name: []const u8,
     family: []const u8,
-    wabt_error: []const u8,
+    zabt_error: []const u8,
     wat: []const u8,
 };
 
 const InvalidBinaryCase = struct {
     name: []const u8,
     family: []const u8,
-    wabt_error: []const u8,
+    zabt_error: []const u8,
     binary_error: []const u8,
     body_hex: []const u8,
 };
@@ -175,7 +175,7 @@ test "GC regression invalid WAT spans semantic families" {
         try std.testing.expect(case.family.len > 0);
         var module = try text_parser.parseModule(allocator, case.wat);
         defer module.deinit();
-        try expectValidationError(case.wabt_error, &module, .{});
+        try expectValidationError(case.zabt_error, &module, .{});
     }
 }
 
@@ -192,7 +192,7 @@ test "GC regression malformed binary immediates fail IR and serialized validatio
 
         var module = try moduleWithBody(allocator, body);
         defer module.deinit();
-        try expectValidationError(case.wabt_error, &module, .{});
+        try expectValidationError(case.zabt_error, &module, .{});
 
         const wasm = try binary_writer.writeModule(allocator, &module);
         defer allocator.free(wasm);

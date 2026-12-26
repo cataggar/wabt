@@ -1,11 +1,11 @@
 const std = @import("std");
-const wabt = @import("wabt");
-const wast = wabt.wast_runner;
-const Parser = wabt.text.Parser;
-const writer = wabt.binary.writer;
+const zabt = @import("zabt");
+const wast = zabt.wast_runner;
+const Parser = zabt.text.Parser;
+const writer = zabt.binary.writer;
 
 pub const usage =
-    \\Usage: wabt spec to-json [options] <file.wast>
+    \\Usage: zabt spec to-json [options] <file.wast>
     \\
     \\Convert a `*.wast` WebAssembly spec test into a `*.json` file
     \\and associated `*.wasm` binaries.
@@ -395,11 +395,11 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const in_path = input_file orelse {
-        std.debug.print("error: no input file. Use `wabt spec to-json help` for usage.\n", .{});
+        std.debug.print("error: no input file. Use `zabt spec to-json help` for usage.\n", .{});
         std.process.exit(1);
     };
 
-    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(wabt.max_input_file_size)) catch |err| {
+    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(zabt.max_input_file_size)) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
     };

@@ -1,11 +1,11 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const options = @import("oci_options.zig");
 const output = @import("oci_output.zig");
 const runtime_mod = @import("oci_runtime.zig");
 
 pub const usage =
-    "Usage: wabt oci push REF FILE [options]\n" ++
+    "Usage: zabt oci push REF FILE [options]\n" ++
     "\n" ++
     "Publish one validated core Wasm module or component to a registry tag.\n" ++
     "The default wasm-v0 profile is wkg-compatible. The explicit oci profile\n" ++
@@ -27,7 +27,7 @@ pub const Format = enum {
 
 pub const Options = struct {
     reference_text: []const u8,
-    reference: wabt.oci.RegistryReference,
+    reference: zabt.oci.RegistryReference,
     file: []const u8,
     format: Format = .wasm_v0,
     created: ?[]const u8 = null,
@@ -36,7 +36,7 @@ pub const Options = struct {
     endpoint: options.EndpointOptions,
 };
 
-pub const Error = options.Error || wabt.oci.reference.Error ||
+pub const Error = options.Error || zabt.oci.reference.Error ||
     output.ExecutionError || error{
     MissingReference,
     MissingFile,
@@ -79,7 +79,7 @@ pub fn parseArgs(args: []const []const u8) Error!Options {
         } else if (std.mem.eql(u8, arg, "--author")) {
             try options.markOnce(&author_seen);
             author = try options.takeValue(args, &index);
-            if (author.?.len > wabt.oci.wasm.max_author_bytes or
+            if (author.?.len > zabt.oci.wasm.max_author_bytes or
                 !std.unicode.utf8ValidateSlice(author.?))
             {
                 return error.InvalidOptionValue;
@@ -102,7 +102,7 @@ pub fn parseArgs(args: []const []const u8) Error!Options {
     if (positional_count == 0) return error.MissingReference;
     if (positional_count == 1) return error.MissingFile;
 
-    const parsed = try wabt.oci.parseReference(positionals[0].?, .destination);
+    const parsed = try zabt.oci.parseReference(positionals[0].?, .destination);
     const registry = switch (parsed) {
         .registry => |value| value,
         .layout => return error.DestinationMustBeRegistry,
@@ -149,7 +149,7 @@ pub fn execute(
     else
         "explicit";
 
-    var package = wabt.oci.prepareWasmArtifact(
+    var package = zabt.oci.prepareWasmArtifact(
         runtime.allocator,
         payload,
         .{
@@ -184,8 +184,8 @@ pub fn execute(
         parsed.endpoint,
     ) catch |err| return output.mapPushError(err);
     defer destination.deinit();
-    var source = wabt.oci.PackageSource.init(runtime.io, &package);
-    const result = wabt.oci.copySourceToDestination(
+    var source = zabt.oci.PackageSource.init(runtime.io, &package);
+    const result = zabt.oci.copySourceToDestination(
         runtime.allocator,
         source.asTransport(),
         source.root(),
@@ -222,7 +222,7 @@ fn readPayload(
         return error.ReadFailed;
     defer file.close(runtime.io);
     const size = file.length(runtime.io) catch return error.ReadFailed;
-    if (size > wabt.oci.wasm.max_payload_bytes or
+    if (size > zabt.oci.wasm.max_payload_bytes or
         size > std.math.maxInt(usize))
     {
         return error.PayloadTooLarge;
@@ -265,7 +265,7 @@ fn currentCreatedAlloc(
 
 fn immutableRegistryReferenceAlloc(
     allocator: std.mem.Allocator,
-    reference: wabt.oci.RegistryReference,
+    reference: zabt.oci.RegistryReference,
     digest_text: []const u8,
 ) ![]u8 {
     return std.fmt.allocPrint(
@@ -281,8 +281,8 @@ fn emit(
     immutable: []const u8,
     created: []const u8,
     created_source: []const u8,
-    package: wabt.oci.PreparedWasmArtifact,
-    result: wabt.oci.TransferResult,
+    package: zabt.oci.PreparedWasmArtifact,
+    result: zabt.oci.TransferResult,
 ) output.ExecutionError!void {
     _ = result;
     if (parsed.json) {

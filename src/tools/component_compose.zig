@@ -1,9 +1,9 @@
-//! `wabt component compose` — link a consumer component's imports to
+//! `zabt component compose` — link a consumer component's imports to
 //! one or more provider components' exports.
 //!
 //! Drop-in subset of `wasm-tools compose` for the wamr build pipeline:
 //!
-//!   wabt component compose [-d <provider.wasm>]... [-o <out>] [--skip-validation] <consumer.wasm>
+//!   zabt component compose [-d <provider.wasm>]... [-o <out>] [--skip-validation] <consumer.wasm>
 //!
 //! Resolution algorithm:
 //!
@@ -24,18 +24,18 @@
 //!     well-typed.
 
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
-const ctypes = wabt.component.types;
-const writer = wabt.component.writer;
-const loader = wabt.component.loader;
-const compose = wabt.component.compose;
-const type_walk = wabt.component.type_walk;
-const extern_name = wabt.component.extern_name;
-const rewrite_extern_names = wabt.component.rewrite_extern_names;
+const ctypes = zabt.component.types;
+const writer = zabt.component.writer;
+const loader = zabt.component.loader;
+const compose = zabt.component.compose;
+const type_walk = zabt.component.type_walk;
+const extern_name = zabt.component.extern_name;
+const rewrite_extern_names = zabt.component.rewrite_extern_names;
 
 pub const usage =
-    \\Usage: wabt component compose [options] <consumer.wasm>
+    \\Usage: zabt component compose [options] <consumer.wasm>
     \\
     \\Link a consumer component's imports to one or more provider
     \\components' exports by interface name.
@@ -101,7 +101,7 @@ pub const WasiObservation = struct {
 /// consumer + each provider. Used by `resolveRules` to know which
 /// wasi packages the composed output references, so
 /// `--align-wasi=...` can rewrite every reference rather than only
-/// those that happen to conflict across sources (cataggar/wabt#226).
+/// those that happen to conflict across sources (wazig-dev/zabt#226).
 pub fn collectWasiObservations(
     arena: std.mem.Allocator,
     consumer: *const ctypes.Component,
@@ -168,7 +168,7 @@ fn lowestObservedVersion(observations: []const WasiObservation) []const u8 {
 /// single-occurrence names). In `.target` / `.auto` modes the
 /// emitted rule list covers every distinct `(wasi, pkg)` pair in
 /// the observation list — so non-conflicting wasi:* names align
-/// alongside conflicting ones (cataggar/wabt#226).
+/// alongside conflicting ones (wazig-dev/zabt#226).
 fn resolveRules(
     arena: std.mem.Allocator,
     conflicts: []const compose.Conflict,
@@ -325,7 +325,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
         } else if (std.mem.eql(u8, arg, "--no-bubble-unmatched-imports")) {
             bubble_unmatched_provider_imports = false;
         } else if (std.mem.startsWith(u8, arg, "-")) {
-            std.debug.print("error: unknown option '{s}'. Use `wabt component compose help`.\n", .{arg});
+            std.debug.print("error: unknown option '{s}'. Use `zabt component compose help`.\n", .{arg});
             std.process.exit(1);
         } else {
             if (consumer_path != null) {
@@ -337,7 +337,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const cons_path = consumer_path orelse {
-        std.debug.print("error: component compose requires <consumer.wasm>. Use `wabt component compose help`.\n", .{});
+        std.debug.print("error: component compose requires <consumer.wasm>. Use `zabt component compose help`.\n", .{});
         std.process.exit(1);
     };
 
@@ -345,7 +345,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
         init.io,
         cons_path,
         alloc,
-        std.Io.Limit.limited(wabt.max_input_file_size),
+        std.Io.Limit.limited(zabt.max_input_file_size),
     ) catch |err| {
         std.debug.print("error: cannot read consumer '{s}': {any}\n", .{ cons_path, err });
         std.process.exit(1);
@@ -362,7 +362,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
             init.io,
             p,
             alloc,
-            std.Io.Limit.limited(wabt.max_input_file_size),
+            std.Io.Limit.limited(zabt.max_input_file_size),
         ) catch |err| {
             std.debug.print("error: cannot read provider '{s}': {any}\n", .{ p, err });
             std.process.exit(1);
@@ -593,7 +593,7 @@ pub fn composeBinariesOpts(
     //    appear in the wrapper's outer-import set by name AND
     //    bubble-up is enabled (default; gated by
     //    --no-bubble-unmatched-imports). This matches `wac compose`'s
-    //    behaviour and lets `wabt component compose` work
+    //    behaviour and lets `zabt component compose` work
     //    out-of-the-box on real-world consumer + provider pairs where
     //    the provider pulls in wasi packages the consumer never
     //    referenced (e.g. `tcgc.wasm`'s wasi:http/types). Strict
@@ -1057,7 +1057,7 @@ fn lookupConsumerType(c: *const ctypes.Component, type_idx: u32) ?ctypes.TypeDef
 /// by `imp`. Used by the "widest wins" canonicalisation pass in
 /// `composeBinariesOpts` to decide which source should bubble a
 /// given import name when multiple sources declare it
-/// (cataggar/wabt#224).
+/// (wazig-dev/zabt#224).
 ///
 /// Returns 0 for non-instance descs and for instance descs whose
 /// referenced type slot isn't an `.instance` TypeDef — those compare
@@ -1478,7 +1478,7 @@ fn remapAliasToWrapper(
             } };
         },
         // Top-level outer aliases reach an enclosing scope above the
-        // wrapper component — a shape wabt's compose doesn't model.
+        // wrapper component — a shape zabt's compose doesn't model.
         .outer => return error.UnsupportedComposeShape,
     };
 }
@@ -2436,7 +2436,7 @@ test "compose end-to-end: --align-wasi rewrite makes mismatched seam match" {
 }
 
 test "compose end-to-end: --align-wasi rewrites single-occurrence non-conflicting wasi name (#226)" {
-    // Reproducer for cataggar/wabt#226 in miniature.
+    // Reproducer for wazig-dev/zabt#226 in miniature.
     //
     // Pre-#226 `--align-wasi=<X>` only rewrote names that appeared
     // in `detectVersionConflicts`'s output. A wasi:* name imported
@@ -2879,7 +2879,7 @@ test "composeBinaries: consumer+provider overlap dedups in wrapper outer-imports
 // ── #218: top-level `.func` provider imports bubble up + Instantiate-wired ──
 
 test "loader correctly separates outer vs nested component imports (#218 audit)" {
-    // Pins the audit result behind #218: wabt's loader stores each
+    // Pins the audit result behind #218: zabt's loader stores each
     // component's imports into THAT component's `imports[]` — nested
     // imports never leak into the parent's list. The compose
     // bubble-up loop walks only `provider.imports` (top level), so a
@@ -3465,7 +3465,7 @@ test "compose end-to-end: resource methods survive --align-wasi rewrite + compos
 }
 
 test "composeBinaries: widest-source wins when consumer + provider declare same name with different bodies (#224)" {
-    // Regression for cataggar/wabt#224.
+    // Regression for wazig-dev/zabt#224.
     //
     // When both the consumer and a provider import the same
     // interface NAME but each declares a DIFFERENT subset of decls

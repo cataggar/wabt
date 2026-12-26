@@ -1,10 +1,10 @@
 # `wasi:cli@0.2.x` preview1 → preview2 adapter
 
-A wabt-native, Zig-authored replacement for the
+A zabt-native, Zig-authored replacement for the
 [wasmtime `wasi_snapshot_preview1.command.wasm` adapter][wm-adapter].
 Built as part of `zig build adapter`, embedded as `@embedFile` into
-the `wabt` CLI, and used as the default `--adapt` source for
-`wabt component new` when the embed declares preview1 imports.
+the `zabt` CLI, and used as the default `--adapt` source for
+`zabt component new` when the embed declares preview1 imports.
 
 [wm-adapter]: https://github.com/bytecodealliance/wasmtime/blob/main/crates/wasi-preview1-component-adapter/README.md
 
@@ -61,43 +61,43 @@ This directory ships:
       vs `UNKNOWN` for redirected stdio; user-fd branch lifts
       `descriptor.{get-type, get-flags}` and synthesises
       `fs_rights_*` from the resolved preview1 filetype
-      (cataggar/wabt#179);
+      (wazig-dev/zabt#179);
     * `fd_pread` → `descriptor.read-via-stream(offset)` (clone of
       `fd_read`'s body with explicit caller offset and no
       position advance, matching POSIX `pread(2)`); stdio →
-      `ESPIPE`, preopens → `EBADF` (cataggar/wabt#180);
+      `ESPIPE`, preopens → `EBADF` (wazig-dev/zabt#180);
     * `fd_advise` → `descriptor.advise(offset, length, advice)`;
       preview1 `__wasi_advice_t` ordinals align byte-for-byte
       with preview2 `advice`, so the value passes through
       after a `> 5` bounds check (`EINVAL` otherwise)
-      (cataggar/wabt#180);
+      (wazig-dev/zabt#180);
     * `fd_tell` → reads the adapter-tracked position from the
       descriptor table slot (no preview2 round-trip; stdio +
-      preopens → `EBADF`) (cataggar/wabt#180);
+      preopens → `EBADF`) (wazig-dev/zabt#180);
     * `path_readlink` → `descriptor.readlink-at(path)`; the
       canon-lifted string lands in the bump arena via mode-2
       import-alloc, then `memcpy`'d truncated to `min(len,
       buf_len)` into the caller's buf (matches POSIX
       `readlink(3)`; wasi-libc detects truncation by re-issuing
       with a larger buf when `bufused == buf_len`)
-      (cataggar/wabt#180);
+      (wazig-dev/zabt#180);
     * `random_get` → `wasi:random/random.get-random-bytes`;
     * `sched_yield` → trivial success;
     * `proc_raise` → `ENOSYS=52` (advisory; no preview2 equivalent);
     * `fd_fdstat_set_flags` → `ENOSYS=52` permanently: preview2
       0.2.6 has no descriptor-flags mutator and re-opening would
-      lose fd identity (cataggar/wabt#179, closed);
+      lose fd identity (wazig-dev/zabt#179, closed);
     * `fd_allocate` → `ENOSYS=52` permanently: preview2 0.2.6
       has no `posix_fallocate` analog; `descriptor.set-size`
-      truncates rather than pre-allocates (cataggar/wabt#180,
+      truncates rather than pre-allocates (wazig-dev/zabt#180,
       closed);
     * `fd_renumber` → `ENOSYS=52` permanently: the component-
       model resource table owns descriptor handle identity so
       no fd-swap primitive exists in preview2 0.2.6
-      (cataggar/wabt#180, closed);
+      (wazig-dev/zabt#180, closed);
     * `sock_*` → `ENOSYS=52` permanently: preview1 v3 has no
       socket-creation primitives so the lift would be moot
-      (cataggar/wabt#178, closed as won't-implement).
+      (wazig-dev/zabt#178, closed as won't-implement).
   * **WIT world** (`wit/preview1.wit` + `wit/deps/{wasi-cli,
     wasi-clocks, wasi-filesystem, wasi-io, wasi-random}/`) —
     declares the full preview2 surface the adapter consumes.
@@ -116,11 +116,11 @@ This directory ships:
     `src/fragments/README.md` for the cut rationale), parses +
     validates the result, encodes the named WIT world via
     `metadata_encode.encodeWorldFromResolver`, attaches the
-    `component-type:wabt:wasi-preview1@0.0.0:<world>:encoded world`
+    `component-type:zabt:wasi-preview1@0.0.0:<world>:encoded world`
     custom section, and self-checks via the splicer's
     `adapter/decode.parseFromAdapterCore`. Outputs land under
     `zig-out/adapter/`. Both artifacts are also `@embedFile`d
-    into the `wabt` CLI binary; `wabt component new` auto-picks
+    into the `zabt` CLI binary; `zabt component new` auto-picks
     between them based on whether the embed core exports
     `_start` (see `src/tools/component_new.zig:pickBuiltinAdapter`).
     Per-shape steps `zig build adapter-command` /
@@ -221,8 +221,8 @@ adapters/wasi-preview1/
         `random_get`,
         `sock_accept`, `sock_recv`, `sock_send`, `sock_shutdown`
         (sockets are inline `ENOSYS=52` stubs; the preview2
-        `wasi:sockets/*` lift is deferred to cataggar/wabt#178).
-        wabt's adapter-core-wasm GC pass
+        `wasi:sockets/*` lift is deferred to wazig-dev/zabt#178).
+        zabt's adapter-core-wasm GC pass
         ([`src/component/adapter/gc.zig`](../../src/component/adapter/gc.zig))
         drops any unused exports at splice time.
 
@@ -233,16 +233,16 @@ adapters/wasi-preview1/
   `wit/deps/wasi-cli/world.wit`. The splicer decodes this in
   [`src/component/adapter/decode.zig`](../../src/component/adapter/decode.zig)
   to drive `types-import.hoist`. Section name used here:
-  `component-type:wabt:wasi-preview1@0.0.0:<world>:encoded world`
+  `component-type:zabt:wasi-preview1@0.0.0:<world>:encoded world`
   (any `component-type:*` prefix is accepted by `decode.zig`).
 
 ## Reactor variant
 
 A reactor-shape variant of the adapter ships alongside the
 command-shape artifact, tracked under
-[cataggar/wabt#167](https://github.com/cataggar/wabt/issues/167).
+[wazig-dev/zabt#167](https://github.com/wazig-dev/zabt/issues/167).
 Both artifacts are built by `zig build adapter` and embedded into
-the `wabt` CLI binary; `wabt component new` picks the right one
+the `zabt` CLI binary; `zabt component new` picks the right one
 automatically.
 
 Differences from the command shape:
@@ -265,7 +265,7 @@ Differences from the command shape:
 
 ### Auto-selection rule
 
-`wabt component new` (in `src/tools/component_new.zig`) inspects
+`zabt component new` (in `src/tools/component_new.zig`) inspects
 the embed core wasm's exports via
 `core_imports.extract(...).interface.findExport("_start")`:
 
@@ -294,8 +294,8 @@ keeps the adapter:
 * **Reviewable** — every byte of the adapter is in this directory
   in source-readable form; updates land via normal PRs against the
   WAT and WIT files.
-* **Pinned to wabt's existing infrastructure** — the build pipeline
-  is just `wabt.text.Parser.parseModule` + `metadata_encode.encodeWorldFromSource`
+* **Pinned to zabt's existing infrastructure** — the build pipeline
+  is just `zabt.text.Parser.parseModule` + `metadata_encode.encodeWorldFromSource`
   + custom-section append. No new dependency.
 
 The downside is that the canonical-ABI lowering of compound
@@ -325,10 +325,10 @@ $ zig build adapter-command    # only the command-shape artifact
 $ zig build adapter-reactor    # only the reactor-shape artifact
 ```
 
-Both artifacts are also embedded into the `wabt` CLI binary so
-that `wabt component new` uses them by default when the embed
+Both artifacts are also embedded into the `zabt` CLI binary so
+that `zabt component new` uses them by default when the embed
 declares `wasi_snapshot_preview1.*` imports and `--adapt` is not
-passed.  `wabt component new` picks command vs reactor based on
+passed.  `zabt component new` picks command vs reactor based on
 whether the embed core exports `_start` (see "Reactor variant"
 above). Override the builtin with `--adapt
 wasi_snapshot_preview1=<file.wasm>` (existing flag, unchanged) or

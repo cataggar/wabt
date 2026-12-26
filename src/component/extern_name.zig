@@ -8,7 +8,7 @@
 //!   iface       ::= ("/" identifier)+  (e.g. "error", "streams")
 //!   version     ::= semver             (e.g. "0.2.6", "0.2.10")
 //!
-//! `wabt component compose` needs to (a) detect when the same
+//! `zabt component compose` needs to (a) detect when the same
 //! `ns:pkg/iface` appears at multiple versions across the seam and
 //! (b) rewrite version strings to a single target. This module
 //! provides the parse + compare + rewrite primitives; the conflict
@@ -69,7 +69,7 @@ pub fn parse(name: []const u8) ?Parts {
 
 /// A semantic version restricted to the major.minor.patch shape used
 /// by the WIT registry. Pre-release / build metadata is rejected —
-/// the only versions wabt's compose has to reconcile come from
+/// the only versions zabt's compose has to reconcile come from
 /// generators (jco / zig-wasm) and runtimes (wasmtime) whose
 /// real-world output is strictly three numeric components.
 pub const SemVer = struct {

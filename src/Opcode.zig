@@ -1393,7 +1393,7 @@ pub const Code = enum(u32) {
         };
     }
 
-    /// Get the text name of this opcode (matching wabt's text format).
+    /// Get the text name of this opcode (matching zabt's text format).
     pub fn name(self: Code) []const u8 {
         return switch (self) {
             .@"unreachable" => "unreachable",

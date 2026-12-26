@@ -9,7 +9,7 @@
 //! appropriate index space.
 //!
 //! Originally developed in `cataggar/wamr` (`src/component/loader.zig`,
-//! Apache-2.0). Adapted for wabt.
+//! Apache-2.0). Adapted for zabt.
 
 const std = @import("std");
 const ctypes = @import("types.zig");
@@ -141,7 +141,7 @@ pub fn loadStrict(data: []const u8, allocator: std.mem.Allocator) LoadError!ctyp
 /// (`section_order`) and preserves custom sections, so that a
 /// `load -> writer.encode` round-trip reproduces the component's section
 /// sequence (and metadata) rather than the writer's conventional
-/// re-ordering. Used by `wabt component objdump -o` for round-trip
+/// re-ordering. Used by `zabt component objdump -o` for round-trip
 /// testing. Do NOT use this for components that will be *mutated* before
 /// re-encoding (e.g. compose / component-new transforms): the captured
 /// `section_order` indices would go stale against the edited arrays.
@@ -1498,7 +1498,7 @@ test "load: real P3 (component-model-async) component (#263)" {
     // `fixtures/p3-future.wasm` — a minimal component assembled with
     // `wasm-tools` from a hand-written .wat that uses `(future)`,
     // `canon future.new`, `canon future.read` (memory opt), and an
-    // `async` `canon lift`. Ground-truth for wabt's P3 canon decoding;
+    // `async` `canon lift`. Ground-truth for zabt's P3 canon decoding;
     // `wasm-tools validate --features=cm-async,cm-async-builtins,
     // cm-async-stackful` accepts it.
     const data = @embedFile("fixtures/p3-future.wasm");

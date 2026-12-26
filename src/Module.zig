@@ -4,7 +4,7 @@
 //! sections: types, imports, functions, tables, memories, globals,
 //! exports, start, elements, code, data, and custom sections.
 //!
-//! Modeled after wabt's ir.h.
+//! Modeled after zabt's ir.h.
 
 const std = @import("std");
 const types = @import("types.zig");
@@ -50,7 +50,7 @@ pub const Const = union(enum) {
 
 // ── ExprType ─────────────────────────────────────────────────────────────
 
-/// Expression / instruction categories matching wabt's ir.h.
+/// Expression / instruction categories matching zabt's ir.h.
 pub const ExprType = enum {
     atomic_load,
     atomic_rmw,

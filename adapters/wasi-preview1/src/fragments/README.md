@@ -45,7 +45,7 @@ Fragment responsibilities:
     `$main_start` in reactor shape (`reactor-impl.wat`).
 
   * **`command-impl.wat`** — `$run` func that calls
-    `$main_start` and returns `0`. The wabt-style command
+    `$main_start` and returns `0`. The zabt-style command
     adapter exports this as `wasi:cli/run@0.2.6#run`.
 
   * **`reactor-impl.wat`** — trap-stub local func `$main_start`.

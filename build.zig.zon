@@ -1,7 +1,7 @@
 .{
-    .name = .wabt,
-    .version = "3.0.0",
-    .fingerprint = 0x9e1a5a2ee6c5ad78,
+    .name = .zabt,
+    .version = "1.0.0-beta.1",
+    .fingerprint = 0x6c7082f38c53b507,
     .minimum_zig_version = "0.17.0",
     .paths = .{
         "build.zig",

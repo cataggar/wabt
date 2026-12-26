@@ -1,4 +1,4 @@
-//! `wabt module shrink` — shrink a wasm file while maintaining a property of
+//! `zabt module shrink` — shrink a wasm file while maintaining a property of
 //! interest.
 //!
 //! Drop-in replacement for `wasm-tools shrink` (see issue #104). The
@@ -10,7 +10,7 @@
 //! Unlike `wasm-tools shrink`, which drives random structural mutation
 //! through `wasm-mutate`, this implementation walks a fixed set of
 //! deterministic IR-level reductions over the existing
-//! `wabt.binary` reader/writer. The strategies, applied greedily in
+//! `zabt.binary` reader/writer. The strategies, applied greedily in
 //! order, are:
 //!
 //!   1. drop a custom section
@@ -21,15 +21,15 @@
 //!   6. replace a defined function body with `unreachable; end`
 //!
 //! Every candidate is re-encoded and re-validated via
-//! `wabt.Validator` before being shown to the predicate, so the
-//! output always round-trips through `wabt module validate` (issue #104
+//! `zabt.Validator` before being shown to the predicate, so the
+//! output always round-trips through `zabt module validate` (issue #104
 //! acceptance).
 
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 pub const usage =
-    \\Usage: wabt module shrink [options] <predicate> <input.wasm>
+    \\Usage: zabt module shrink [options] <predicate> <input.wasm>
     \\
     \\Shrink a wasm file while maintaining a property of interest.
     \\
@@ -44,7 +44,7 @@ pub const usage =
     \\  -o, --output <file>   Output file (default: <input>.shrunken.wasm)
     \\  -a, --attempts <N>    Maximum reduction attempts (default: 1000)
     \\  -s, --seed <N>        Reserved for compatibility (currently unused;
-    \\                        wabt's reductions are deterministic)
+    \\                        zabt's reductions are deterministic)
     \\      --allow-empty     Permit shrinking down to an empty module
     \\
 ;
@@ -70,7 +70,7 @@ pub const PredicateRunner = struct {
     predicate: []const u8,
     tmp_dir: []const u8,
     counter: u64 = 0,
-    /// PID of the wabt process, used to make temp file names unique
+    /// PID of the zabt process, used to make temp file names unique
     /// across concurrent shrink invocations.
     pid: i32,
 
@@ -104,7 +104,7 @@ pub const PredicateRunner = struct {
         self.counter += 1;
         const tmp_path = try std.fmt.allocPrint(
             self.gpa,
-            "{s}/wabt-shrink-{d}-{d}.wasm",
+            "{s}/zabt-shrink-{d}-{d}.wasm",
             .{ self.tmp_dir, self.pid, self.counter },
         );
         defer self.gpa.free(tmp_path);
@@ -181,7 +181,7 @@ fn applyMutation(
     strategy: Strategy,
     idx: u32,
 ) ApplyError!?[]u8 {
-    var module = wabt.binary.reader.readModule(gpa, current) catch return error.NotApplied;
+    var module = zabt.binary.reader.readModule(gpa, current) catch return error.NotApplied;
     defer module.deinit();
 
     const applied: bool = switch (strategy) {
@@ -245,7 +245,7 @@ fn applyMutation(
     };
     if (!applied) return error.NotApplied;
 
-    const candidate = wabt.binary.writer.writeModule(gpa, &module) catch return error.NotApplied;
+    const candidate = zabt.binary.writer.writeModule(gpa, &module) catch return error.NotApplied;
     if (candidate.len >= current.len) {
         gpa.free(candidate);
         return error.NotApplied;
@@ -254,12 +254,12 @@ fn applyMutation(
     // Re-validate: we must never hand the predicate (or write to disk)
     // a structurally invalid module.
     {
-        var m2 = wabt.binary.reader.readModule(gpa, candidate) catch {
+        var m2 = zabt.binary.reader.readModule(gpa, candidate) catch {
             gpa.free(candidate);
             return error.NotApplied;
         };
         defer m2.deinit();
-        wabt.Validator.validate(&m2, .{}) catch {
+        zabt.Validator.validate(&m2, .{}) catch {
             gpa.free(candidate);
             return error.NotApplied;
         };
@@ -286,9 +286,9 @@ pub fn shrinkBytes(
     runner: anytype, // duck-typed: must expose `isInteresting([]const u8) !bool`
 ) ![]u8 {
     {
-        var m = wabt.binary.reader.readModule(gpa, initial) catch return error.InputNotValid;
+        var m = zabt.binary.reader.readModule(gpa, initial) catch return error.InputNotValid;
         defer m.deinit();
-        wabt.Validator.validate(&m, .{}) catch return error.InputNotValid;
+        zabt.Validator.validate(&m, .{}) catch return error.InputNotValid;
     }
 
     if (!try runner.isInteresting(initial)) {
@@ -392,7 +392,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
         } else {
             if (pos_count >= positionals.len) {
                 std.debug.print(
-                    "error: unexpected positional argument '{s}'. Use `wabt module shrink help`.\n",
+                    "error: unexpected positional argument '{s}'. Use `zabt module shrink help`.\n",
                     .{arg},
                 );
                 std.process.exit(1);
@@ -404,7 +404,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
 
     if (pos_count < 2) {
         std.debug.print(
-            "error: shrink requires <predicate> and <input.wasm>. Use `wabt module shrink help`.\n",
+            "error: shrink requires <predicate> and <input.wasm>. Use `zabt module shrink help`.\n",
             .{},
         );
         std.process.exit(1);
@@ -417,7 +417,7 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
         init.io,
         in_path,
         alloc,
-        std.Io.Limit.limited(wabt.max_input_file_size),
+        std.Io.Limit.limited(zabt.max_input_file_size),
     ) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
@@ -494,8 +494,8 @@ const TestRunner = struct {
 };
 
 fn buildModuleWithCustom() ![]u8 {
-    return wabt.binary.writer.writeModule(std.testing.allocator, blk: {
-        var m = wabt.Module.Module.init(std.testing.allocator);
+    return zabt.binary.writer.writeModule(std.testing.allocator, blk: {
+        var m = zabt.Module.Module.init(std.testing.allocator);
         try m.customs.append(std.testing.allocator, .{
             .name = "junk",
             .data = "abcdefghijklmnopqrstuvwxyz",
@@ -508,10 +508,10 @@ test "shrink leaves input unchanged when predicate never accepts smaller" {
     const alloc = std.testing.allocator;
 
     // Build a module with one custom section.
-    var m = wabt.Module.Module.init(alloc);
+    var m = zabt.Module.Module.init(alloc);
     defer m.deinit();
     try m.customs.append(alloc, .{ .name = "junk", .data = "0123456789" });
-    const input = try wabt.binary.writer.writeModule(alloc, &m);
+    const input = try zabt.binary.writer.writeModule(alloc, &m);
     defer alloc.free(input);
 
     var runner = TestRunner{ .accept = .never };
@@ -522,11 +522,11 @@ test "shrink leaves input unchanged when predicate never accepts smaller" {
 test "shrink drops a custom section when predicate accepts" {
     const alloc = std.testing.allocator;
 
-    var m = wabt.Module.Module.init(alloc);
+    var m = zabt.Module.Module.init(alloc);
     defer m.deinit();
     try m.customs.append(alloc, .{ .name = "junk1", .data = "0123456789" });
     try m.customs.append(alloc, .{ .name = "junk2", .data = "abcdefghij" });
-    const input = try wabt.binary.writer.writeModule(alloc, &m);
+    const input = try zabt.binary.writer.writeModule(alloc, &m);
     defer alloc.free(input);
 
     var runner = TestRunner{ .accept = .only_nonempty };
@@ -536,18 +536,18 @@ test "shrink drops a custom section when predicate accepts" {
     try std.testing.expect(out.len < input.len);
 
     // Output must round-trip through the validator.
-    var m2 = try wabt.binary.reader.readModule(alloc, out);
+    var m2 = try zabt.binary.reader.readModule(alloc, out);
     defer m2.deinit();
-    try wabt.Validator.validate(&m2, .{});
+    try zabt.Validator.validate(&m2, .{});
 }
 
 test "shrink rejects empty interesting predicate without --allow-empty" {
     const alloc = std.testing.allocator;
 
-    var m = wabt.Module.Module.init(alloc);
+    var m = zabt.Module.Module.init(alloc);
     defer m.deinit();
     try m.customs.append(alloc, .{ .name = "junk", .data = "0123" });
-    const input = try wabt.binary.writer.writeModule(alloc, &m);
+    const input = try zabt.binary.writer.writeModule(alloc, &m);
     defer alloc.free(input);
 
     var runner = TestRunner{ .accept = .always };
@@ -560,10 +560,10 @@ test "shrink rejects empty interesting predicate without --allow-empty" {
 test "shrink reduces to empty under --allow-empty when predicate accepts" {
     const alloc = std.testing.allocator;
 
-    var m = wabt.Module.Module.init(alloc);
+    var m = zabt.Module.Module.init(alloc);
     defer m.deinit();
     try m.customs.append(alloc, .{ .name = "junk", .data = "0123" });
-    const input = try wabt.binary.writer.writeModule(alloc, &m);
+    const input = try zabt.binary.writer.writeModule(alloc, &m);
     defer alloc.free(input);
 
     var runner = TestRunner{ .accept = .always };
@@ -576,11 +576,11 @@ test "shrink reduces to empty under --allow-empty when predicate accepts" {
 test "applyMutation drop_custom removes a single custom section" {
     const alloc = std.testing.allocator;
 
-    var m = wabt.Module.Module.init(alloc);
+    var m = zabt.Module.Module.init(alloc);
     defer m.deinit();
     try m.customs.append(alloc, .{ .name = "a", .data = "1111" });
     try m.customs.append(alloc, .{ .name = "b", .data = "2222" });
-    const input = try wabt.binary.writer.writeModule(alloc, &m);
+    const input = try zabt.binary.writer.writeModule(alloc, &m);
     defer alloc.free(input);
 
     const after = try applyMutation(alloc, input, .drop_custom, 0);
@@ -588,7 +588,7 @@ test "applyMutation drop_custom removes a single custom section" {
     defer alloc.free(after.?);
     try std.testing.expect(after.?.len < input.len);
 
-    var m2 = try wabt.binary.reader.readModule(alloc, after.?);
+    var m2 = try zabt.binary.reader.readModule(alloc, after.?);
     defer m2.deinit();
     try std.testing.expectEqual(@as(usize, 1), m2.customs.items.len);
 }
@@ -596,9 +596,9 @@ test "applyMutation drop_custom removes a single custom section" {
 test "applyMutation drop_custom returns null when index out of range" {
     const alloc = std.testing.allocator;
 
-    var m = wabt.Module.Module.init(alloc);
+    var m = zabt.Module.Module.init(alloc);
     defer m.deinit();
-    const input = try wabt.binary.writer.writeModule(alloc, &m);
+    const input = try zabt.binary.writer.writeModule(alloc, &m);
     defer alloc.free(input);
 
     const after = try applyMutation(alloc, input, .drop_custom, 0);

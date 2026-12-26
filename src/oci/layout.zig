@@ -776,7 +776,7 @@ pub const Destination = struct {
     fn openCatalogLock(self: *Destination) !Io.File {
         var dir = try Io.Dir.cwd().openDir(self.io, self.work_path, .{});
         defer dir.close(self.io);
-        return dir.createFile(self.io, ".wabt-oci.lock", .{
+        return dir.createFile(self.io, ".zabt-oci.lock", .{
             .read = true,
             .truncate = false,
             .lock = .exclusive,
@@ -963,7 +963,7 @@ fn installNewLayout(
 
             // macOS implements portable no-replace rename through hard links,
             // which cannot install directories. The bootstrap lock serializes
-            // WABT writers around this checked atomic-rename fallback.
+            // Zabt writers around this checked atomic-rename fallback.
             const existing = Io.Dir.cwd().openDir(io, final_path, .{}) catch |open_err| switch (open_err) {
                 error.FileNotFound => null,
                 else => return open_err,
@@ -996,7 +996,7 @@ fn createUniqueDirectory(
         const suffix = std.fmt.bytesToHex(random, .lower);
         const name = try std.fmt.allocPrint(
             allocator,
-            ".wabt-oci-{s}-staging-{s}",
+            ".zabt-oci-{s}-staging-{s}",
             .{ base, suffix },
         );
         defer allocator.free(name);
@@ -1026,7 +1026,7 @@ fn openBootstrapLock(
     defer parent_dir.close(io);
     const name = try std.fmt.allocPrint(
         allocator,
-        ".{s}.wabt-oci-bootstrap.lock",
+        ".{s}.zabt-oci-bootstrap.lock",
         .{base},
     );
     defer allocator.free(name);
@@ -1049,7 +1049,7 @@ fn createUniqueTempFile(
         const suffix = std.fmt.bytesToHex(random, .lower);
         const name = try std.fmt.allocPrint(
             allocator,
-            ".wabt-oci-{s}-{s}.tmp",
+            ".zabt-oci-{s}-{s}.tmp",
             .{ kind, suffix },
         );
         const file = dir.createFile(io, name, .{

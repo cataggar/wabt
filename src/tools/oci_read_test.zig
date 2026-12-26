@@ -1,5 +1,5 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 const inspect_cmd = @import("oci_inspect.zig");
 const list_tags_cmd = @import("oci_list_tags.zig");
 const output = @import("oci_output.zig");
@@ -7,7 +7,7 @@ const pull_cmd = @import("oci_pull.zig");
 const resolve_cmd = @import("oci_resolve.zig");
 const runtime_mod = @import("oci_runtime.zig");
 
-const http = wabt.oci.registry_http;
+const http = zabt.oci.registry_http;
 
 const FakeClock = struct {
     now_ns: i128 = 1_000,
@@ -111,11 +111,11 @@ const Factory = struct {
         context: ?*anyopaque,
         io: std.Io,
         allocator: std.mem.Allocator,
-        reference: wabt.oci.RegistryReference,
-        source_options: wabt.oci.RegistryOptions,
-    ) !wabt.oci.RegistrySource {
+        reference: zabt.oci.RegistryReference,
+        source_options: zabt.oci.RegistryOptions,
+    ) !zabt.oci.RegistrySource {
         const self: *Factory = @ptrCast(@alignCast(context.?));
-        return wabt.oci.RegistrySource.initWithBackend(
+        return zabt.oci.RegistrySource.initWithBackend(
             io,
             allocator,
             reference,
@@ -194,7 +194,7 @@ fn blobPath(
 test "resolve tag and digest emit immutable v1 fields exactly once" {
     const allocator = std.testing.allocator;
     const payload = "\x00asm\x01\x00\x00\x00";
-    var package = try wabt.oci.prepareWasmArtifact(allocator, payload, .{
+    var package = try zabt.oci.prepareWasmArtifact(allocator, payload, .{
         .profile = .oci,
         .created = "2026-09-19T00:00:00Z",
     });
@@ -223,7 +223,7 @@ test "resolve tag and digest emit immutable v1 fields exactly once" {
     try std.testing.expect(std.mem.indexOf(
         u8,
         capture.stdout(),
-        "\"schema\":\"wabt.oci.resolve\",\"schemaVersion\":1",
+        "\"schema\":\"zabt.oci.resolve\",\"schemaVersion\":1",
     ) != null);
     try std.testing.expect(std.mem.indexOf(
         u8,
@@ -278,10 +278,10 @@ test "resolve tag and digest emit immutable v1 fields exactly once" {
 test "inspect direct index and subject metadata without extraction" {
     const allocator = std.testing.allocator;
     const payload = "\x00asm\x01\x00\x00\x00";
-    var package = try wabt.oci.prepareWasmArtifact(allocator, payload, .{
+    var package = try zabt.oci.prepareWasmArtifact(allocator, payload, .{
         .profile = .wasm_v0,
         .created = "2026-09-19T00:00:00Z",
-        .author = "WABT",
+        .author = "Zabt",
     });
     defer package.deinit();
 
@@ -344,18 +344,18 @@ test "inspect direct index and subject metadata without extraction" {
 
     const index_bytes = try std.json.Stringify.valueAlloc(
         allocator,
-        wabt.oci.Index{
+        zabt.oci.Index{
             .schemaVersion = 2,
-            .mediaType = wabt.oci.model.media_type_oci_index,
+            .mediaType = zabt.oci.model.media_type_oci_index,
             .manifests = &.{package.root_descriptor},
         },
         .{},
     );
     defer allocator.free(index_bytes);
-    const index_description = try wabt.oci.content.describeBytes(index_bytes);
+    const index_description = try zabt.oci.content.describeBytes(index_bytes);
     const index_digest = index_description.digest.format();
     const index_headers = manifestHeaders(
-        wabt.oci.model.media_type_oci_index,
+        zabt.oci.model.media_type_oci_index,
     );
     const index_steps = [_]Step{
         .{
@@ -405,9 +405,9 @@ test "inspect direct index and subject metadata without extraction" {
         "data",
     );
     defer generic_layer.deinit(allocator);
-    const subject_manifest = wabt.oci.Manifest{
+    const subject_manifest = zabt.oci.Manifest{
         .schemaVersion = 2,
-        .mediaType = wabt.oci.model.media_type_oci_manifest,
+        .mediaType = zabt.oci.model.media_type_oci_manifest,
         .config = generic_config.descriptor,
         .layers = &.{generic_layer.descriptor},
         .artifactType = "application/example",
@@ -420,7 +420,7 @@ test "inspect direct index and subject metadata without extraction" {
     );
     defer allocator.free(subject_bytes);
     const subject_headers = manifestHeaders(
-        wabt.oci.model.media_type_oci_manifest,
+        zabt.oci.model.media_type_oci_manifest,
     );
     const subject_steps = [_]Step{.{
         .path_suffix = "/v2/team/app/manifests/subject",
@@ -455,7 +455,7 @@ test "inspect preserves explicit unsupported and corrupt failures" {
     const allocator = std.testing.allocator;
     const config = try ownedDescriptor(
         allocator,
-        wabt.oci.wasm.media_type_empty_config,
+        zabt.oci.wasm.media_type_empty_config,
         "{}",
     );
     defer config.deinit(allocator);
@@ -467,18 +467,18 @@ test "inspect preserves explicit unsupported and corrupt failures" {
     defer layer.deinit(allocator);
     const unsupported_bytes = try std.json.Stringify.valueAlloc(
         allocator,
-        wabt.oci.Manifest{
+        zabt.oci.Manifest{
             .schemaVersion = 2,
-            .mediaType = wabt.oci.model.media_type_oci_manifest,
+            .mediaType = zabt.oci.model.media_type_oci_manifest,
             .config = config.descriptor,
             .layers = &.{layer.descriptor},
-            .artifactType = wabt.oci.wasm.artifact_type_wasm,
+            .artifactType = zabt.oci.wasm.artifact_type_wasm,
         },
         .{},
     );
     defer allocator.free(unsupported_bytes);
     const headers = manifestHeaders(
-        wabt.oci.model.media_type_oci_manifest,
+        zabt.oci.model.media_type_oci_manifest,
     );
     const unsupported_steps = [_]Step{.{
         .path_suffix = "/v2/team/app/manifests/unsupported",
@@ -524,7 +524,7 @@ test "inspect preserves explicit unsupported and corrupt failures" {
 
 const OwnedDescriptor = struct {
     digest: []u8,
-    descriptor: wabt.oci.Descriptor,
+    descriptor: zabt.oci.Descriptor,
 
     fn deinit(self: OwnedDescriptor, allocator: std.mem.Allocator) void {
         allocator.free(self.digest);
@@ -536,7 +536,7 @@ fn ownedDescriptor(
     media_type: []const u8,
     bytes: []const u8,
 ) !OwnedDescriptor {
-    const description = try wabt.oci.content.describeBytes(bytes);
+    const description = try zabt.oci.content.describeBytes(bytes);
     const digest_array = description.digest.format();
     const digest = try allocator.dupe(u8, &digest_array);
     return .{
@@ -582,7 +582,7 @@ test "list-tags follows bounded pagination and sorts deterministically" {
     }, &runtime);
     try std.testing.expectEqual(@as(usize, 2), backend.index);
     try std.testing.expectEqualStrings(
-        "{\"schema\":\"wabt.oci.list-tags\",\"schemaVersion\":1,\"repository\":\"registry.example/team/app\",\"tags\":[\"a\",\"m\",\"z\"]}\n",
+        "{\"schema\":\"zabt.oci.list-tags\",\"schemaVersion\":1,\"repository\":\"registry.example/team/app\",\"tags\":[\"a\",\"m\",\"z\"]}\n",
         capture.stdout(),
     );
 }
@@ -590,11 +590,11 @@ test "list-tags follows bounded pagination and sorts deterministically" {
 test "pull resolves tag once supports profiles and atomically replaces only with force" {
     const allocator = std.testing.allocator;
     const payload = "\x00asm\x01\x00\x00\x00";
-    inline for ([_]wabt.oci.WasmProfile{ .wasm_v0, .oci }) |profile| {
-        var package = try wabt.oci.prepareWasmArtifact(allocator, payload, .{
+    inline for ([_]zabt.oci.WasmProfile{ .wasm_v0, .oci }) |profile| {
+        var package = try zabt.oci.prepareWasmArtifact(allocator, payload, .{
             .profile = profile,
             .created = "2026-09-19T00:00:00Z",
-            .author = if (profile == .wasm_v0) "WABT" else null,
+            .author = if (profile == .wasm_v0) "Zabt" else null,
         });
         defer package.deinit();
         const headers = manifestHeaders(package.root_descriptor.mediaType);
@@ -676,7 +676,7 @@ test "pull resolves tag once supports profiles and atomically replaces only with
         try std.testing.expect(std.mem.indexOf(
             u8,
             capture.stdout(),
-            "\"schema\":\"wabt.oci.pull\",\"schemaVersion\":1",
+            "\"schema\":\"zabt.oci.pull\",\"schemaVersion\":1",
         ) != null);
         try std.testing.expect(std.mem.indexOf(
             u8,
@@ -696,13 +696,13 @@ test "pull accepts the OCI 1.0 compatibility shape" {
     const payload = "\x00asm\x01\x00\x00\x00";
     const config = try ownedDescriptor(
         allocator,
-        wabt.oci.wasm.media_type_wasm,
+        zabt.oci.wasm.media_type_wasm,
         "{}",
     );
     defer config.deinit(allocator);
     const layer = try ownedDescriptor(
         allocator,
-        wabt.oci.wasm.media_type_wasm,
+        zabt.oci.wasm.media_type_wasm,
         payload,
     );
     defer layer.deinit(allocator);
@@ -711,11 +711,11 @@ test "pull accepts the OCI 1.0 compatibility shape" {
         struct {
             schemaVersion: u32,
             mediaType: []const u8,
-            config: wabt.oci.Descriptor,
-            layers: []const wabt.oci.Descriptor,
+            config: zabt.oci.Descriptor,
+            layers: []const zabt.oci.Descriptor,
         }{
             .schemaVersion = 2,
-            .mediaType = wabt.oci.model.media_type_oci_manifest,
+            .mediaType = zabt.oci.model.media_type_oci_manifest,
             .config = config.descriptor,
             .layers = &.{layer.descriptor},
         },
@@ -724,7 +724,7 @@ test "pull accepts the OCI 1.0 compatibility shape" {
     defer allocator.free(manifest_bytes);
     const root = try ownedDescriptor(
         allocator,
-        wabt.oci.model.media_type_oci_manifest,
+        zabt.oci.model.media_type_oci_manifest,
         manifest_bytes,
     );
     defer root.deinit(allocator);
@@ -788,13 +788,13 @@ test "pull rejects descriptor-valid non-Wasm payload without publication" {
     const allocator = std.testing.allocator;
     const config = try ownedDescriptor(
         allocator,
-        wabt.oci.wasm.media_type_empty_config,
+        zabt.oci.wasm.media_type_empty_config,
         "{}",
     );
     defer config.deinit(allocator);
     const layer = try ownedDescriptor(
         allocator,
-        wabt.oci.wasm.media_type_wasm,
+        zabt.oci.wasm.media_type_wasm,
         "not-wasm",
     );
     defer layer.deinit(allocator);
@@ -804,12 +804,12 @@ test "pull rejects descriptor-valid non-Wasm payload without publication" {
             schemaVersion: u32,
             mediaType: []const u8,
             artifactType: []const u8,
-            config: wabt.oci.Descriptor,
-            layers: []const wabt.oci.Descriptor,
+            config: zabt.oci.Descriptor,
+            layers: []const zabt.oci.Descriptor,
         }{
             .schemaVersion = 2,
-            .mediaType = wabt.oci.model.media_type_oci_manifest,
-            .artifactType = wabt.oci.wasm.artifact_type_wasm,
+            .mediaType = zabt.oci.model.media_type_oci_manifest,
+            .artifactType = zabt.oci.wasm.artifact_type_wasm,
             .config = config.descriptor,
             .layers = &.{layer.descriptor},
         },
@@ -818,7 +818,7 @@ test "pull rejects descriptor-valid non-Wasm payload without publication" {
     defer allocator.free(manifest_bytes);
     const root = try ownedDescriptor(
         allocator,
-        wabt.oci.model.media_type_oci_manifest,
+        zabt.oci.model.media_type_oci_manifest,
         manifest_bytes,
     );
     defer root.deinit(allocator);
@@ -881,7 +881,7 @@ test "pull rejects descriptor-valid non-Wasm payload without publication" {
 test "pull corruption cleans staging and stdout failure remains nonzero after commit" {
     const allocator = std.testing.allocator;
     const payload = "\x00asm\x01\x00\x00\x00";
-    var package = try wabt.oci.prepareWasmArtifact(allocator, payload, .{
+    var package = try zabt.oci.prepareWasmArtifact(allocator, payload, .{
         .profile = .oci,
         .created = "2026-09-19T00:00:00Z",
     });
@@ -1047,7 +1047,7 @@ test "pull corruption cleans staging and stdout failure remains nonzero after co
 test "layout-only read commands never construct registry or read secrets" {
     const allocator = std.testing.allocator;
     const payload = "\x00asm\x01\x00\x00\x00";
-    var package = try wabt.oci.prepareWasmArtifact(allocator, payload, .{
+    var package = try zabt.oci.prepareWasmArtifact(allocator, payload, .{
         .profile = .oci,
         .created = "2026-09-19T00:00:00Z",
     });
@@ -1060,7 +1060,7 @@ test "layout-only read commands never construct registry or read secrets" {
         .{temporary.sub_path},
     );
     defer allocator.free(layout_path);
-    _ = try wabt.oci.copyPackageToLayout(
+    _ = try zabt.oci.copyPackageToLayout(
         std.testing.io,
         allocator,
         &package,
@@ -1146,9 +1146,9 @@ const MappingFactory = struct {
         context: ?*anyopaque,
         _: std.Io,
         _: std.mem.Allocator,
-        _: wabt.oci.RegistryReference,
-        source_options: wabt.oci.RegistryOptions,
-    ) !wabt.oci.RegistrySource {
+        _: zabt.oci.RegistryReference,
+        source_options: zabt.oci.RegistryOptions,
+    ) !zabt.oci.RegistrySource {
         const self: *MappingFactory = @ptrCast(@alignCast(context.?));
         self.deadline = source_options.deadline.at_ns;
         self.saw_ca = if (source_options.additional_ca) |ca| switch (ca) {
@@ -1204,7 +1204,7 @@ test "runtime maps credentials CA and one absolute deadline after secret input" 
     };
     runtime.secret_provider = runtime_mod.SecretProvider.init(&provider);
     runtime.clock = runtime_mod.Clock.init(&clock);
-    const reference = (try wabt.oci.parseReference(
+    const reference = (try zabt.oci.parseReference(
         "registry.example/team/app:tag",
         .source,
     )).registry;

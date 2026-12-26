@@ -1,6 +1,6 @@
-//! Runtime and CLI regression suite for `wabt module optimize`.
+//! Runtime and CLI regression suite for `zabt module optimize`.
 //!
-//! Validates that `wabt module optimize` preserves observable WebAssembly
+//! Validates that `zabt module optimize` preserves observable WebAssembly
 //! semantics (return values, side effects, host imports, start functions, and
 //! traps) when executed under Wasmtime, enforces CLI safety/policy rules, and
 //! reports binary size reductions across a representative corpus.
@@ -10,10 +10,10 @@ const std = @import("std");
 const usage_text =
     \\Usage: optimize_regression [options]
     \\
-    \\wabt module optimize runtime regression gate.
+    \\zabt module optimize runtime regression gate.
     \\
     \\Options:
-    \\  --wabt <path>         Path to the wabt CLI binary (default: wabt)
+    \\  --zabt <path>         Path to the zabt CLI binary (default: zabt)
     \\  --wasmtime <path>     Path to the wasmtime CLI binary
     \\  --work-dir <dir>      Working directory for generated artifacts
     \\  --require-wasmtime    Fail (not skip) when no usable Wasmtime is found
@@ -146,14 +146,14 @@ fn resolveWasmtime(
     return if (res.returncode == 0) cand else null;
 }
 
-fn checkWabt(
+fn checkZabt(
     alloc: std.mem.Allocator,
     io: std.Io,
     env_map: *const std.process.Environ.Map,
-    wabt_cand: []const u8,
+    zabt_cand: []const u8,
 ) bool {
-    if (fileExists(io, wabt_cand)) return true;
-    const res = runCmd(alloc, io, env_map, &.{ wabt_cand, "version" }) catch return false;
+    if (fileExists(io, zabt_cand)) return true;
+    const res = runCmd(alloc, io, env_map, &.{ zabt_cand, "version" }) catch return false;
     return res.returncode == 0;
 }
 
@@ -679,7 +679,7 @@ fn runBehavioralFixture(
     env_map: *const std.process.Environ.Map,
     fixture: BehavioralFixture,
     work_dir: []const u8,
-    wabt_path: []const u8,
+    zabt_path: []const u8,
     wasmtime: []const u8,
     sizes: *std.ArrayListUnmanaged(SizeRecord),
     failures: *std.ArrayListUnmanaged([]const u8),
@@ -705,7 +705,7 @@ fn runBehavioralFixture(
         const comp_text = try std.fmt.allocPrint(alloc, "{s}\n", .{std.mem.trim(u8, comp_wat_src, " \t\r\n")});
         try cwd.writeFile(io, .{ .sub_path = comp_wat, .data = comp_text });
 
-        const comp_parse = try runCmd(alloc, io, env_map, &.{ wabt_path, "text", "parse", comp_wat, "-o", comp_wasm });
+        const comp_parse = try runCmd(alloc, io, env_map, &.{ zabt_path, "text", "parse", comp_wat, "-o", comp_wasm });
         if (comp_parse.returncode != 0) {
             try failures.append(
                 alloc,
@@ -721,13 +721,13 @@ fn runBehavioralFixture(
         try preload_args.append(alloc, try std.fmt.allocPrint(alloc, "{s}={s}", .{ fixture.companion_name, comp_wasm }));
     }
 
-    const parse_res = try runCmd(alloc, io, env_map, &.{ wabt_path, "text", "parse", wat_path, "-o", before_wasm });
+    const parse_res = try runCmd(alloc, io, env_map, &.{ zabt_path, "text", "parse", wat_path, "-o", before_wasm });
     if (parse_res.returncode != 0) {
         try failures.append(
             alloc,
             try std.fmt.allocPrint(
                 alloc,
-                "{s}: `wabt text parse` failed ({d}):\n{s}",
+                "{s}: `zabt text parse` failed ({d}):\n{s}",
                 .{ fixture.name, parse_res.returncode, std.mem.trim(u8, parse_res.combined, " \t\r\n") },
             ),
         );
@@ -735,7 +735,7 @@ fn runBehavioralFixture(
     }
 
     var opt_argv: std.ArrayListUnmanaged([]const u8) = .empty;
-    try opt_argv.appendSlice(alloc, &.{ wabt_path, "module", "optimize" });
+    try opt_argv.appendSlice(alloc, &.{ zabt_path, "module", "optimize" });
     try opt_argv.appendSlice(alloc, fixture.optimize_flags);
     try opt_argv.appendSlice(alloc, &.{ before_wasm, "-o", after_wasm });
 
@@ -745,20 +745,20 @@ fn runBehavioralFixture(
             alloc,
             try std.fmt.allocPrint(
                 alloc,
-                "{s}: `wabt module optimize` failed ({d}):\n{s}",
+                "{s}: `zabt module optimize` failed ({d}):\n{s}",
                 .{ fixture.name, opt_res.returncode, std.mem.trim(u8, opt_res.combined, " \t\r\n") },
             ),
         );
         return false;
     }
 
-    const val_res = try runCmd(alloc, io, env_map, &.{ wabt_path, "module", "validate", after_wasm });
+    const val_res = try runCmd(alloc, io, env_map, &.{ zabt_path, "module", "validate", after_wasm });
     if (val_res.returncode != 0) {
         try failures.append(
             alloc,
             try std.fmt.allocPrint(
                 alloc,
-                "{s}: `wabt module validate` failed on after.wasm ({d}):\n{s}",
+                "{s}: `zabt module validate` failed on after.wasm ({d}):\n{s}",
                 .{ fixture.name, val_res.returncode, std.mem.trim(u8, val_res.combined, " \t\r\n") },
             ),
         );
@@ -955,7 +955,7 @@ fn runPolicyAndCliChecks(
     io: std.Io,
     env_map: *const std.process.Environ.Map,
     work_dir: []const u8,
-    wabt_path: []const u8,
+    zabt_path: []const u8,
     wasmtime: []const u8,
     sizes: *std.ArrayListUnmanaged(SizeRecord),
     failures: *std.ArrayListUnmanaged([]const u8),
@@ -976,7 +976,7 @@ fn runPolicyAndCliChecks(
         .data = "(module (func $dead (result i32) (i32.const 99)) (func (export \"answer\") (result i32) (i32.add (i32.const 19) (i32.const 23))))\n",
     });
 
-    const parse_res = try runCmd(alloc, io, env_map, &.{ wabt_path, "text", "parse", base_wat, "-o", base_wasm });
+    const parse_res = try runCmd(alloc, io, env_map, &.{ zabt_path, "text", "parse", base_wat, "-o", base_wasm });
     if (parse_res.returncode != 0) {
         try recordPolicy(
             alloc,
@@ -992,7 +992,7 @@ fn runPolicyAndCliChecks(
         const with_custom_bytes = try std.fmt.allocPrint(alloc, "{s}{s}", .{ base_bytes, custom_sec });
         try cwd.writeFile(io, .{ .sub_path = custom_wasm, .data = with_custom_bytes });
 
-        const reject_res = try runCmd(alloc, io, env_map, &.{ wabt_path, "module", "optimize", custom_wasm, "-o", rejected_out });
+        const reject_res = try runCmd(alloc, io, env_map, &.{ zabt_path, "module", "optimize", custom_wasm, "-o", rejected_out });
         const rejected_exists = fileExists(io, rejected_out);
         try recordPolicy(
             alloc,
@@ -1011,11 +1011,11 @@ fn runPolicyAndCliChecks(
             alloc,
             io,
             env_map,
-            &.{ wabt_path, "module", "optimize", "--strip-custom", custom_wasm, "-o", stripped_out },
+            &.{ zabt_path, "module", "optimize", "--strip-custom", custom_wasm, "-o", stripped_out },
         );
         const stripped_exists = fileExists(io, stripped_out);
         const val_res = if (strip_res.returncode == 0 and stripped_exists)
-            try runCmd(alloc, io, env_map, &.{ wabt_path, "module", "validate", stripped_out })
+            try runCmd(alloc, io, env_map, &.{ zabt_path, "module", "validate", stripped_out })
         else
             strip_res;
         const before_exec = try runCmd(alloc, io, env_map, &.{ wasmtime, "run", "--invoke", "answer", custom_wasm });
@@ -1076,7 +1076,7 @@ fn runPolicyAndCliChecks(
         const u_out = try std.fs.path.join(alloc, &.{ policy_dir, try std.fmt.allocPrint(alloc, "{s}.out.wasm", .{uc.name}) });
         try cwd.writeFile(io, .{ .sub_path = u_wat, .data = uc.wat });
 
-        const p_res = try runCmd(alloc, io, env_map, &.{ wabt_path, "text", "parse", u_wat, "-o", u_wasm });
+        const p_res = try runCmd(alloc, io, env_map, &.{ zabt_path, "text", "parse", u_wat, "-o", u_wasm });
         if (p_res.returncode != 0) {
             try recordPolicy(
                 alloc,
@@ -1088,7 +1088,7 @@ fn runPolicyAndCliChecks(
             );
             continue;
         }
-        const o_res = try runCmd(alloc, io, env_map, &.{ wabt_path, "module", "optimize", u_wasm, "-o", u_out });
+        const o_res = try runCmd(alloc, io, env_map, &.{ zabt_path, "module", "optimize", u_wasm, "-o", u_out });
         const out_exists = fileExists(io, u_out);
         try recordPolicy(
             alloc,
@@ -1109,7 +1109,7 @@ fn runPolicyAndCliChecks(
     const original_bytes = try cwd.readFileAlloc(io, base_wasm, alloc, std.Io.Limit.limited(1024 * 1024));
     try cwd.writeFile(io, .{ .sub_path = alias_in, .data = original_bytes });
 
-    const missing_o = try runCmd(alloc, io, env_map, &.{ wabt_path, "module", "optimize", alias_in });
+    const missing_o = try runCmd(alloc, io, env_map, &.{ zabt_path, "module", "optimize", alias_in });
     const after_missing_bytes = try cwd.readFileAlloc(io, alias_in, alloc, std.Io.Limit.limited(1024 * 1024));
     try recordPolicy(
         alloc,
@@ -1120,9 +1120,9 @@ fn runPolicyAndCliChecks(
         try std.fmt.allocPrint(alloc, "expected non-zero exit and intact input, got exit={d}", .{missing_o.returncode}),
     );
 
-    const same_path = try runCmd(alloc, io, env_map, &.{ wabt_path, "module", "optimize", alias_in, "-o", alias_in });
+    const same_path = try runCmd(alloc, io, env_map, &.{ zabt_path, "module", "optimize", alias_in, "-o", alias_in });
     const dot_alias_path = try std.fmt.allocPrint(alloc, "{s}/./alias_input.wasm", .{policy_dir});
-    const dot_alias = try runCmd(alloc, io, env_map, &.{ wabt_path, "module", "optimize", alias_in, "-o", dot_alias_path });
+    const dot_alias = try runCmd(alloc, io, env_map, &.{ zabt_path, "module", "optimize", alias_in, "-o", dot_alias_path });
     const after_alias_bytes = try cwd.readFileAlloc(io, alias_in, alloc, std.Io.Limit.limited(1024 * 1024));
     const intact = std.mem.eql(u8, after_alias_bytes, original_bytes);
     try recordPolicy(
@@ -1195,7 +1195,7 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const args = try init.minimal.args.toSlice(alloc);
 
-    var wabt_arg: []const u8 = "wabt";
+    var zabt_arg: []const u8 = "zabt";
     var wasmtime_arg: ?[]const u8 = null;
     var work_dir_arg: ?[]const u8 = null;
     var require_wasmtime = false;
@@ -1206,15 +1206,15 @@ pub fn main(init: std.process.Init) !void {
         if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
             writeStdout(io, usage_text);
             return;
-        } else if (std.mem.eql(u8, arg, "--wabt")) {
+        } else if (std.mem.eql(u8, arg, "--zabt")) {
             i += 1;
             if (i >= args.len) {
-                writeStderr(io, "error: --wabt requires an argument\n");
+                writeStderr(io, "error: --zabt requires an argument\n");
                 std.process.exit(2);
             }
-            wabt_arg = args[i];
-        } else if (std.mem.startsWith(u8, arg, "--wabt=")) {
-            wabt_arg = arg["--wabt=".len..];
+            zabt_arg = args[i];
+        } else if (std.mem.startsWith(u8, arg, "--zabt=")) {
+            zabt_arg = arg["--zabt=".len..];
         } else if (std.mem.eql(u8, arg, "--wasmtime")) {
             i += 1;
             if (i >= args.len) {
@@ -1253,8 +1253,8 @@ pub fn main(init: std.process.Init) !void {
         return;
     };
 
-    if (!checkWabt(alloc, io, init.environ_map, wabt_arg)) {
-        try printStderr(io, alloc, "error: wabt binary not found: {s}\n", .{wabt_arg});
+    if (!checkZabt(alloc, io, init.environ_map, zabt_arg)) {
+        try printStderr(io, alloc, "error: zabt binary not found: {s}\n", .{zabt_arg});
         std.process.exit(2);
     }
 
@@ -1271,7 +1271,7 @@ pub fn main(init: std.process.Init) !void {
     var failures: std.ArrayListUnmanaged([]const u8) = .empty;
     var passed_fixtures: usize = 0;
 
-    try printStdout(io, alloc, "optimize-regression: wabt={s} wasmtime={s}\n", .{ wabt_arg, wasmtime });
+    try printStdout(io, alloc, "optimize-regression: zabt={s} wasmtime={s}\n", .{ zabt_arg, wasmtime });
 
     const work_dir = work_dir_arg orelse try std.fmt.allocPrint(alloc, "{s}/optimize-regression", .{tmp_base});
     const cleanup_work_dir = (work_dir_arg == null);
@@ -1290,7 +1290,7 @@ pub fn main(init: std.process.Init) !void {
             init.environ_map,
             fixture,
             work_dir,
-            wabt_arg,
+            zabt_arg,
             wasmtime,
             &sizes,
             &failures,
@@ -1314,7 +1314,7 @@ pub fn main(init: std.process.Init) !void {
         io,
         init.environ_map,
         work_dir,
-        wabt_arg,
+        zabt_arg,
         wasmtime,
         &sizes,
         &failures,

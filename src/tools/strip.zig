@@ -1,8 +1,8 @@
 const std = @import("std");
-const wabt = @import("wabt");
+const zabt = @import("zabt");
 
 pub const usage =
-    \\Usage: wabt module strip [options] <file.wasm>
+    \\Usage: zabt module strip [options] <file.wasm>
     \\
     \\Strip custom sections from a WebAssembly binary.
     \\
@@ -13,10 +13,10 @@ pub const usage =
 
 /// Strip custom sections from a WebAssembly binary.
 pub fn strip(allocator: std.mem.Allocator, wasm_bytes: []const u8) ![]u8 {
-    var module = try wabt.binary.reader.readModule(allocator, wasm_bytes);
+    var module = try zabt.binary.reader.readModule(allocator, wasm_bytes);
     defer module.deinit();
     module.customs.clearRetainingCapacity();
-    return wabt.binary.writer.writeModule(allocator, &module);
+    return zabt.binary.writer.writeModule(allocator, &module);
 }
 
 pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
@@ -45,11 +45,11 @@ pub fn run(init: std.process.Init, sub_args: []const []const u8) !void {
     }
 
     const in_path = input_file orelse {
-        std.debug.print("error: no input file. Use `wabt module strip help` for usage.\n", .{});
+        std.debug.print("error: no input file. Use `zabt module strip help` for usage.\n", .{});
         std.process.exit(1);
     };
 
-    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(wabt.max_input_file_size)) catch |err| {
+    const source = std.Io.Dir.cwd().readFileAlloc(init.io, in_path, alloc, std.Io.Limit.limited(zabt.max_input_file_size)) catch |err| {
         std.debug.print("error: cannot read '{s}': {any}\n", .{ in_path, err });
         std.process.exit(1);
     };
@@ -85,7 +85,7 @@ test "module with custom section is stripped" {
     const result = try strip(std.testing.allocator, wasm_with_custom);
     defer std.testing.allocator.free(result);
 
-    var module = try wabt.binary.reader.readModule(std.testing.allocator, result);
+    var module = try zabt.binary.reader.readModule(std.testing.allocator, result);
     defer module.deinit();
     try std.testing.expectEqual(@as(usize, 0), module.customs.items.len);
 }
@@ -98,7 +98,7 @@ test "strip preserves empty recursion groups" {
     const output = try strip(std.testing.allocator, &input);
     defer std.testing.allocator.free(output);
 
-    var module = try wabt.binary.reader.readModule(std.testing.allocator, output);
+    var module = try zabt.binary.reader.readModule(std.testing.allocator, output);
     defer module.deinit();
     const expected_positions = [_]u32{ 0, 0 };
     try std.testing.expectEqualSlices(u32, &expected_positions, module.empty_rec_group_positions.items);
