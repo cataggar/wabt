@@ -411,15 +411,20 @@
   ;;
   ;; Page layout (64 KiB):
   ;;
-  ;;   0..32       short-lived ret-slot (above).
-  ;;   32..2080    `$descriptor_table` — 128 × 16-byte slots for
+  ;;   0..512      short-lived ret-slots (above). Bodies address
+  ;;               result areas at various offsets inside this
+  ;;               region (e.g. `stat-at` results at +32, 104 bytes),
+  ;;               so it must stay clear of persistent state.
+  ;;   512..2560   `$descriptor_table` — 128 × 16-byte slots for
   ;;               user-opened fds. Each slot is:
   ;;                 offset 0  i32 descriptor handle (-1 = free)
   ;;                 offset 4  pad
   ;;                 offset 8  u64 file position (advanced by
   ;;                           `fd_read` / set by `fd_seek`)
   ;;               Mapped to preview1 fd = `3 + n_preopens + slot`.
-  ;;   2080..65536  Bump arena for `$arena_alloc` (used by mode 2 /
+  ;;   2560..2688  Preopen cache (`$ensure_preopens`): u32 count at
+  ;;               2560, then up to 31 descriptor handles.
+  ;;   2688..65536  Bump arena for `$arena_alloc` (used by mode 2 /
   ;;               mode 3 of `$cabi_import_realloc`). Cursor resets
   ;;               to 0 at the end of every preview1 body that
   ;;               touches the import-alloc state machine.
@@ -490,7 +495,7 @@
 
   ;; ── descriptor table state ───────────────────────────────────
   ;;
-  ;; `$descriptor_table` lives at `$ret_area + 32 .. $ret_area + 2080`
+  ;; `$descriptor_table` lives at `$ret_area + 512 .. $ret_area + 2560`
   ;; — 128 × 16-byte slots indexed by `slot = fd - 3 - n_preopens`
   ;; for user-opened fds. Each slot:
   ;;
@@ -509,6 +514,10 @@
   ;; only matter after a successful `$alloc_fd_slot`, and
   ;; `$path_open` zeroes them right after allocation.
   (global $descriptor_table_inited (mut i32) (i32.const 0))
+
+  ;; Set once `$ensure_preopens` has lifted and cached the preopen
+  ;; handles at `$ret_area + 2560`.
+  (global $preopens_cached (mut i32) (i32.const 0))
 
   ;; ── preview1 errno constants ─────────────────────────────────
   ;; Mirrors wasi-libc `<wasi/api.h>`:
@@ -762,18 +771,18 @@
     global.get $ret_area)
 
   ;; Helper: bump-allocate `size` bytes from the arena at
-  ;; `$ret_area + 2080`, aligned up to `align` (which must be a power
+  ;; `$ret_area + 2688`, aligned up to `align` (which must be a power
   ;; of two). Used by `$cabi_import_realloc` modes 2 / 3 to serve
   ;; the list-backing allocation (and, in mode 2, the string
   ;; allocations too) without touching the embed's heap.
   ;;
-  ;; Offset 2080 = 32 (short-lived ret-slot) + 2048
-  ;; (`$descriptor_table`, 128 × 16-byte slots). See the `$ret_area`
-  ;; doc for the full page layout.
+  ;; Offset 2688 = 512 (short-lived ret-slots) + 2048
+  ;; (`$descriptor_table`, 128 × 16-byte slots) + 128 (preopen
+  ;; handle cache). See the `$ret_area` doc for the full page layout.
   ;;
   ;; The arena is not bounds-checked: a host that returns
   ;; pathologically many or pathologically long strings could
-  ;; overrun the 63456-byte capacity. For realistic preview1 use
+  ;; overrun the 62848-byte capacity. For realistic preview1 use
   ;; (n_args + n_envvars ≪ 4096, total bytes ≪ 64 KiB), this is
   ;; comfortably safe; the failure mode if violated is corruption
   ;; of the next adjacent page in env.memory, not a wasm trap.
@@ -793,9 +802,9 @@
     i32.xor
     i32.and
     local.tee $cur
-    ;; ret = $ret_area + 2080 + aligned
+    ;; ret = $ret_area + 2688 + aligned
     call $ensure_ret_area
-    i32.const 2080
+    i32.const 2688
     i32.add
     i32.add
     local.set $ret
@@ -806,6 +815,115 @@
     global.set $arena_cur
     local.get $ret)
 
+  ;; Helper: drop every descriptor handle in a freshly lifted
+  ;; `get-directories` list. Each `get-directories` call hands out
+  ;; new `own<descriptor>` handles, so callers that only need the
+  ;; names (or that already cached the handles) must release them.
+  (func $drop_preopen_list (param $list_ptr i32) (param $list_len i32)
+    (local $i i32)
+    block $done
+      loop $next
+        local.get $i
+        local.get $list_len
+        i32.ge_u
+        br_if $done
+        local.get $list_ptr
+        local.get $i
+        i32.const 12
+        i32.mul
+        i32.add
+        i32.load offset=0
+        call $descriptor_drop
+        local.get $i
+        i32.const 1
+        i32.add
+        local.set $i
+        br $next
+      end
+    end)
+
+  ;; Helper: return the number of preopens, lifting them via
+  ;; `get-directories` and caching their handles on first use.
+  ;; Handle `i` is stored at `$ret_area + 2564 + i * 4`, the count at
+  ;; `$ret_area + 2560`. At most 31 preopens are retained; any
+  ;; excess handles are dropped and those preopens are invisible.
+  ;; Caching keeps fd → handle resolution stable and avoids leaking
+  ;; a fresh set of host handles on every fd operation.
+  (func $ensure_preopens (result i32)
+    (local $ra i32) (local $list_ptr i32) (local $list_len i32)
+    (local $n i32) (local $i i32) (local $h i32)
+    call $ensure_ret_area
+    local.set $ra
+    global.get $preopens_cached
+    if
+      local.get $ra
+      i32.load offset=2560
+      return
+    end
+    i32.const 0  global.set $arena_cur
+    i32.const 0  global.set $strings_sz
+    i32.const 2  global.set $import_alloc_mode
+    local.get $ra
+    call $get_directories
+    i32.const 0  global.set $import_alloc_mode
+    local.get $ra
+    i32.load offset=0
+    local.set $list_ptr
+    local.get $ra
+    i32.load offset=4
+    local.set $list_len
+    local.get $list_len
+    i32.const 31
+    i32.gt_u
+    if (result i32)
+      i32.const 31
+    else
+      local.get $list_len
+    end
+    local.set $n
+    block $done
+      loop $next
+        local.get $i
+        local.get $list_len
+        i32.ge_u
+        br_if $done
+        local.get $list_ptr
+        local.get $i
+        i32.const 12
+        i32.mul
+        i32.add
+        i32.load offset=0
+        local.set $h
+        local.get $i
+        local.get $n
+        i32.lt_u
+        if
+          local.get $ra
+          local.get $i
+          i32.const 2
+          i32.shl
+          i32.add
+          local.get $h
+          i32.store offset=2564
+        else
+          local.get $h
+          call $descriptor_drop
+        end
+        local.get $i
+        i32.const 1
+        i32.add
+        local.set $i
+        br $next
+      end
+    end
+    local.get $ra
+    local.get $n
+    i32.store offset=2560
+    i32.const 0  global.set $arena_cur
+    i32.const 0  global.set $strings_sz
+    i32.const 1  global.set $preopens_cached
+    local.get $n)
+
   ;; Helper: return the base of the `$descriptor_table`, initialising
   ;; the handle slot (offset 0) of every entry to `-1` on first
   ;; call. The position slot (offset 8) is left uninitialised; it
@@ -814,7 +932,7 @@
   (func $ensure_descriptor_table (result i32)
     (local $base i32) (local $i i32)
     call $ensure_ret_area
-    i32.const 32
+    i32.const 512
     i32.add
     local.set $base
     global.get $descriptor_table_inited
@@ -987,20 +1105,11 @@
       i32.const 8                       ;; EBADF for stdio
       return
     end
-    ;; Lift preopens.
-    i32.const 0  global.set $arena_cur
-    i32.const 0  global.set $strings_sz
-    i32.const 2  global.set $import_alloc_mode
-    call $ensure_ret_area
-    local.tee $ra
-    call $get_directories
-    i32.const 0  global.set $import_alloc_mode
-    local.get $ra
-    i32.load offset=0
-    local.set $list_ptr
-    local.get $ra
-    i32.load offset=4
+    ;; Resolve preopens (cached after the first lift).
+    call $ensure_preopens
     local.set $list_len
+    call $ensure_ret_area
+    local.set $ra
     ;; Publish n_preopens to the caller.
     local.get $out_n_preopens_ptr
     local.get $list_len
@@ -1009,13 +1118,13 @@
     local.get $list_len
     i32.lt_u
     if
-      ;; preopen: handle = list_ptr[idx * 12 + 0]; slot_addr = 0
-      local.get $list_ptr
+      ;; preopen: handle = cache[idx]; slot_addr = 0
+      local.get $ra
       local.get $idx
-      i32.const 12
-      i32.mul
+      i32.const 2
+      i32.shl
       i32.add
-      i32.load offset=0
+      i32.load offset=2564
       local.set $handle
       i32.const 0  global.set $arena_cur
       i32.const 0  global.set $strings_sz
@@ -1593,19 +1702,9 @@
       i32.const 0                       ;; stdio close: no-op
       return
     end
-    ;; Lift preopens to learn n_preopens.
-    i32.const 0  global.set $arena_cur
-    i32.const 0  global.set $strings_sz
-    i32.const 2  global.set $import_alloc_mode
-    call $ensure_ret_area
-    local.tee $ra
-    call $get_directories
-    i32.const 0  global.set $import_alloc_mode
-    local.get $ra
-    i32.load offset=4
+    ;; Resolve preopens (cached) to learn n_preopens.
+    call $ensure_preopens
     local.set $list_len
-    i32.const 0  global.set $arena_cur
-    i32.const 0  global.set $strings_sz
     local.get $idx
     local.get $list_len
     i32.lt_u
@@ -3178,11 +3277,12 @@
   ;; until the next entry would no longer fit OR the stream
   ;; returns `option::none` (end-of-stream). Drop the stream.
   ;;
-  ;; The input `cookie` is ignored — preview2's stream cursor isn't
-  ;; resumable, so we restart from the beginning every call. wasi-
-  ;; libc handles this by re-reading the whole listing on each
-  ;; `readdir(3)`-batch, which is acceptable for v1 (wasmtime's
-  ;; reference adapter behaves identically).
+  ;; preview2's stream cursor isn't resumable, so every call opens a
+  ;; fresh stream and skips the first `cookie` entries (each entry's
+  ;; `d_next` is its 1-based position). wasi-libc re-issues
+  ;; `fd_readdir` with the last consumed `d_next` whenever a batch
+  ;; fills its buffer, so large directories are listed in O(n²)
+  ;; host reads — acceptable for v1.
   ;;
   ;; preview1 dirent layout (24 bytes, align 8):
   ;;   offset 0:  u64 d_next   (cookie — adapter writes 1-based
@@ -3292,31 +3392,50 @@
         local.get $stream_ra
         i32.load offset=16
         local.set $name_len
-        ;; needed = 24 (dirent header) + name_len
-        local.get $name_len
-        i32.const 24
-        i32.add
-        local.set $needed
-        ;; If we don't have room for the next dirent header, stop
-        ;; iterating. Note we DO write a header even if the name
-        ;; bytes are truncated — wasi-libc's `readdir(3)` treats
-        ;; (used < buf_len) as end-of-batch and re-issues with the
-        ;; cookie advanced.
+        ;; Resume support: skip entries already delivered in a
+        ;; previous call (cookie N means entries 1..N were consumed).
+        local.get $cookie
+        local.get 3
+        i64.le_u
+        if
+          local.get $cookie
+          i64.const 1
+          i64.add
+          local.set $cookie
+          br $next
+        end
+        ;; Stage the dirent header at $ra+64 so it can be copied
+        ;; partially. preview1 requires a full buffer (used ==
+        ;; buf_len) whenever more entries remain — wasi-libc treats
+        ;; a short batch as end-of-directory — so a header or name
+        ;; that doesn't fit is truncated and the caller re-issues
+        ;; `fd_readdir` from the last complete entry's cookie.
+        local.get $ra  local.get $cookie  i64.store offset=64
+        local.get $ra  i64.const 0  i64.store offset=72        ;; ino
+        local.get $ra  local.get $name_len  i32.store offset=80
+        local.get $ra
+        local.get $dt
+        call $preview1_filetype_from_descriptor_type
+        i32.store offset=84                    ;; d_type + zero pad
         local.get $end
         local.get $cur
         i32.sub
+        local.tee $needed                      ;; remaining
         i32.const 24
         i32.lt_u
-        if  br $stop  end
-        ;; Write the dirent header.
-        local.get $cur  local.get $cookie  i64.store offset=0
-        local.get $cur  i64.const 0  i64.store offset=8        ;; ino
-        local.get $cur  local.get $name_len  i32.store offset=16
+        if
+          local.get $cur
+          local.get $ra  i32.const 64  i32.add
+          local.get $needed
+          memory.copy
+          local.get $end
+          local.set $cur
+          br $stop
+        end
         local.get $cur
-        local.get $dt
-        call $preview1_filetype_from_descriptor_type
-        i32.store8 offset=20
-        ;; Pad bytes 21..24 are uninitialised — wasi-libc ignores.
+        local.get $ra  i32.const 64  i32.add
+        i32.const 24
+        memory.copy
         local.get $cur  i32.const 24  i32.add
         local.set $cur
         ;; Copy the name (bounded by the remaining buf space).
@@ -3419,6 +3538,19 @@
     local.get $ra
     i32.load offset=4
     local.set $list_len
+    ;; These handles are fresh; `$ensure_preopens` owns the cached
+    ;; ones. Only the names are needed here (they stay in the arena).
+    local.get $list_ptr
+    local.get $list_len
+    call $drop_preopen_list
+    ;; Match the `$ensure_preopens` cap so fd numbering agrees.
+    local.get $list_len
+    i32.const 31
+    i32.gt_u
+    if
+      i32.const 31
+      local.set $list_len
+    end
     local.get $idx
     local.get $list_len
     i32.ge_u
@@ -3483,6 +3615,19 @@
     local.get $ra
     i32.load offset=4
     local.set $list_len
+    ;; These handles are fresh; `$ensure_preopens` owns the cached
+    ;; ones. Only the names are needed here (they stay in the arena).
+    local.get $list_ptr
+    local.get $list_len
+    call $drop_preopen_list
+    ;; Match the `$ensure_preopens` cap so fd numbering agrees.
+    local.get $list_len
+    i32.const 31
+    i32.gt_u
+    if
+      i32.const 31
+      local.set $list_len
+    end
     local.get $idx
     local.get $list_len
     i32.ge_u
