@@ -1,39 +1,15 @@
 name: OCI external-tool interoperability
 
+# "Pinned Linux/arm64 ORAS/wkg qualification" is a required check on `main`, so
+# this workflow must start for every pull request. A `paths` filter here would
+# leave the check pending forever. The `changes` job skips the qualification
+# instead, and GitHub counts a skipped job as passed.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/oci-interop.yml"
-      - "build.zig"
-      - "docs/oci*.md"
-      - "README.md"
-      - "SOURCE_PROVENANCE.md"
-      - "THIRD_PARTY_NOTICES.md"
-      - "src/oci/**"
-      - "src/tools/oci*.zig"
-      - "src/component/fixtures/stdio-echo.wasm"
-      - "src/fixtures/oci/**"
-      - "src/oci/qualification_test.zig"
-      - "tools/oci_fixture_manifest.zig"
-      - "scripts/oci/**"
   pull_request:
     branches: [main]
-    paths:
-      - ".github/workflows/oci-interop.yml"
-      - "build.zig"
-      - "docs/oci*.md"
-      - "README.md"
-      - "SOURCE_PROVENANCE.md"
-      - "THIRD_PARTY_NOTICES.md"
-      - "src/oci/**"
-      - "src/tools/oci*.zig"
-      - "src/component/fixtures/stdio-echo.wasm"
-      - "src/fixtures/oci/**"
-      - "src/oci/qualification_test.zig"
-      - "tools/oci_fixture_manifest.zig"
-      - "scripts/oci/**"
 
 permissions:
   contents: read
@@ -44,8 +20,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect OCI changes
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      oci: ${{ steps.diff.outputs.oci }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # For a pull request, HEAD is its merge commit and HEAD^1 is the base.
+      - name: Compare with the base commit
+        id: diff
+        run: |
+          oci=true
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] &&
+            git diff --quiet HEAD^1 HEAD -- \
+              .github/workflows/oci-interop.yml \
+              build.zig \
+              'docs/oci*.md' \
+              README.md \
+              SOURCE_PROVENANCE.md \
+              THIRD_PARTY_NOTICES.md \
+              src/oci \
+              'src/tools/oci*.zig' \
+              src/component/fixtures/stdio-echo.wasm \
+              src/fixtures/oci \
+              tools/oci_fixture_manifest.zig \
+              scripts/oci; then
+            oci=false
+          fi
+          echo "oci=$oci" | tee -a "$GITHUB_OUTPUT"
+
   pinned-qualification:
     name: Pinned Linux/arm64 ORAS/wkg qualification
+    needs: changes
+    # Run unless there are certainly no OCI changes, so that a failure of the
+    # `changes` job cannot skip a required check.
+    if: ${{ !cancelled() && needs.changes.outputs.oci != 'false' }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 120
     env:
