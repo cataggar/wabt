@@ -8,7 +8,7 @@ This is an independent project. It is not affiliated with, sponsored by, or endo
 
 ## Install
 
-Install pre-built binaries from GitHub Releases with [ghr](https://github.com/cataggar/ghr):
+Install pre-built binaries from GitHub Releases with [ghr](https://cataggar.github.io/ghr/):
 
 ```console
 $ ghr install wazig-dev/zabt

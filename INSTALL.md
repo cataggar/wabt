@@ -4,7 +4,7 @@ Pre-built binaries are published to [GitHub Releases](https://github.com/wazig-d
 
 ## ghr (recommended)
 
-[ghr](https://github.com/cataggar/ghr) is an installer for GitHub releases. It downloads the right binary for your platform, places it on `PATH`, and can upgrade it later.
+[ghr](https://cataggar.github.io/ghr/) is an installer for GitHub releases. It downloads the right binary for your platform, places it on `PATH`, and can upgrade it later.
 
 ```sh
 ghr install wazig-dev/zabt

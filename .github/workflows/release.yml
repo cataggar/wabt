@@ -235,6 +235,8 @@ jobs:
 
             ## Install
 
+            With [ghr](https://cataggar.github.io/ghr/):
+
             ```
             ghr install wazig-dev/zabt@v${{ steps.version.outputs.version }} RWSBnHWjwk/kkqdYc74cGupHMNVobpmF3lPc7b8RIllYMmYBr5G2EyF0
             ```
