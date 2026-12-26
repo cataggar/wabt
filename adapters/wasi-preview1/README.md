@@ -28,7 +28,8 @@ This directory ships:
       `wasi:filesystem/types.descriptor.{write,read}-via-stream` +
       `wasi:io/streams.[method]{output,input}-stream.blocking-…`;
     * `fd_close` → `[resource-drop]descriptor`;
-    * `fd_seek` (user-fd) → adapter-tracked position update;
+    * `fd_seek` (user-fd) → adapter-tracked position update
+      (`SEEK_END` adds the size from `descriptor.stat`);
       stdio → `ESPIPE`;
     * `fd_sync` / `fd_datasync` → `descriptor.{sync, sync-data}`;
     * `fd_filestat_get` / `path_filestat_get` →
@@ -40,9 +41,11 @@ This directory ships:
       fstflags bits translated into `new-timestamp` variants;
     * `fd_readdir` → `descriptor.read-directory` +
       `directory-entry-stream.read-directory-entry` packed into
-      preview1 `dirent` records;
+      preview1 `dirent` records, skipping the entries before the
+      cookie;
     * `fd_prestat_get` / `fd_prestat_dir_name` →
-      `wasi:filesystem/preopens.get-directories`;
+      `wasi:filesystem/preopens.get-directories` (the first 31
+      preopens);
     * `path_open` → `descriptor.open-at`;
     * `path_create_directory`, `path_remove_directory`,
       `path_unlink_file`, `path_symlink`, `path_rename`,
