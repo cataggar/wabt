@@ -270,6 +270,11 @@ pub fn build(b: *std.Build) void {
 
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_lib_tests.step);
+    const compile_tests_step = b.step(
+        "compile-tests",
+        "Compile the unit tests without running them, for example for another target",
+    );
+    compile_tests_step.dependOn(&lib_tests.step);
     const oci_cli_test_step = b.step(
         "test-oci-cli",
         "Run focused OCI command-shell unit and CLI tests",
@@ -307,6 +312,7 @@ pub fn build(b: *std.Build) void {
     );
     oci_registry_test_step.dependOn(&run_oci_registry_tests.step);
     test_step.dependOn(oci_registry_test_step);
+    compile_tests_step.dependOn(&oci_registry_tests.step);
 
     const oci_fixture_test_mod = b.createModule(.{
         .root_source_file = b.path("src/tools/oci_fixture_test.zig"),
@@ -321,6 +327,7 @@ pub fn build(b: *std.Build) void {
     });
     const run_oci_fixture_tests = b.addRunArtifact(oci_fixture_tests);
     test_step.dependOn(&run_oci_fixture_tests.step);
+    compile_tests_step.dependOn(&oci_fixture_tests.step);
     oci_cli_test_step.dependOn(&run_oci_fixture_tests.step);
 
     // Per-subcommand inline tests
@@ -344,6 +351,7 @@ pub fn build(b: *std.Build) void {
         });
         const run_sub_test = b.addRunArtifact(sub_test);
         test_step.dependOn(&run_sub_test.step);
+        compile_tests_step.dependOn(&sub_test.step);
         if (std.mem.startsWith(u8, src, "src/tools/oci")) {
             oci_cli_test_step.dependOn(&run_sub_test.step);
         }
@@ -362,6 +370,7 @@ pub fn build(b: *std.Build) void {
     });
     const run_dispatcher_test = b.addRunArtifact(dispatcher_test);
     test_step.dependOn(&run_dispatcher_test.step);
+    compile_tests_step.dependOn(&dispatcher_test.step);
     oci_cli_test_step.dependOn(&run_dispatcher_test.step);
 
     // CLI smoke assertions: subcommand layout, exit codes, version-on-stdout.
