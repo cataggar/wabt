@@ -1945,7 +1945,7 @@
   ;; Dispatch on whence:
   ;;   SET (0): new_pos = offset
   ;;   CUR (1): new_pos = position + offset (i64 add; signed semantics)
-  ;;   END (2): ENOTSUP — needs `descriptor.stat` (subphase c of #165)
+  ;;   END (2): new_pos = `descriptor.stat` size + offset
   ;;   other  : EINVAL
   ;;
   ;; Negative new_pos → EINVAL (rejected via i64.lt_s against 0).
@@ -2002,11 +2002,29 @@
       else
         local.get 2  i32.const 2  i32.eq
         if
-          i32.const 58                   ;; END: ENOTSUP (needs stat — subphase c)
+          ;; END: new_pos = size + offset (size via descriptor.stat;
+          ;; result area at $ra+128, record at +8, size at record+16).
+          local.get $ra
+          i32.load offset=0                ;; handle from $resolve_fd
+          local.get $ra  i32.const 128  i32.add
+          call $descriptor_stat
+          local.get $ra
+          i32.load8_u offset=128
+          if
+            local.get $ra
+            i32.load8_u offset=136
+            call $errno_from_error_code
+            return
+          end
+          local.get $ra
+          i64.load offset=152
+          local.get 1
+          i64.add
+          local.set $new_pos
+        else
+          i32.const 28                   ;; EINVAL — unknown whence
           return
         end
-        i32.const 28                     ;; EINVAL — unknown whence
-        return
       end
     end
     ;; Reject negative resulting positions.
