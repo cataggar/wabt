@@ -116,20 +116,12 @@ jobs:
           tar tzf "$PKGNAME.tar.gz" | grep -Fx "$PKGNAME/docs/oci.md"
           tar tzf "$PKGNAME.tar.gz" | grep -Fx "$PKGNAME/docs/oci-authentication.md"
 
-      - name: Generate SBOM
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
-        with:
-          path: zig-out/bin/
-          output-file: zabt-${{ steps.version.outputs.version }}-${{ matrix.name }}.sbom.spdx.json
-          upload-artifact: false
-
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.name }}
           path: |
             zabt-*.tar.gz
-            zabt-*.sbom.spdx.json
 
   source:
     name: Source tarball
@@ -179,25 +171,6 @@ jobs:
         id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Install ghr
-        run: pipx install ghr-bin==0.9.1
-
-      - name: Sign archives with minisign (per-asset .minisig sidecars)
-        env:
-          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-          MINISIGN_PASSWORD:   ${{ secrets.MINISIGN_PASSWORD }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          for asset in zabt-*.tar.gz zabt-*.tar.xz; do
-            # Trusted comment is printed by `ghr install` on successful
-            # verification, so encode self-identifying metadata in it.
-            comment="timestamp:$(date +%s) file:${asset} commit:${GITHUB_SHA} tag:${GITHUB_REF_NAME}"
-            echo "signing ${asset} (trusted comment: ${comment})"
-            ghr minisign sign "$asset" -t "$comment"
-          done
-          ls -la zabt-*.minisig
-
       - name: Attest build provenance
         uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2 # v2.2.3
         with:
@@ -217,7 +190,7 @@ jobs:
             - The binary is `zabt` instead of `wabt`. There is no alias. Subjects, verbs and options are the same.
             - The Zig package and its artifacts are `zabt` instead of `wabt`.
             - The `schema` field in OCI JSON output is `zabt.oci.*` instead of `wabt.oci.*`.
-            - The version starts again at 1.0.0-beta.1, which is newer than every `wabt` release. See [upgrading from wabt](https://github.com/wazig-dev/zabt/blob/v${{ steps.version.outputs.version }}/INSTALL.md#upgrading-from-wabt).
+            - The version starts again at 1.0.0-beta.1, which is newer than every `wabt` release. See [upgrading from wabt](https://github.com/wazig-dev/zabt/blob/main/INSTALL.md#upgrading-from-wabt).
 
             ## Highlights
 
@@ -229,23 +202,18 @@ jobs:
             - **Safer Preview 1 adapter.** File calls no longer corrupt other open files, large directories are read completely, and the reactor adapter has an allocator.
             - **Stricter validation.** Instructions, declarations, and constants are checked against the enabled features.
 
-            ## Full changelog
-
-            See the commit history and generated release assets for `${{ github.ref_name }}`.
-
             ## Install
 
             With [ghr](https://cataggar.github.io/ghr/):
 
             ```
-            ghr install wazig-dev/zabt@v${{ steps.version.outputs.version }} RWSBnHWjwk/kkqdYc74cGupHMNVobpmF3lPc7b8RIllYMmYBr5G2EyF0
+            ghr install wazig-dev/zabt@v${{ steps.version.outputs.version }}
             ```
+
+            **Full Changelog**: https://github.com/wazig-dev/zabt/compare/v3.0.0-dev.21...v${{ steps.version.outputs.version }}
           files: |
             zabt-*.tar.gz
             zabt-*.tar.xz
-            zabt-*.sbom.spdx.json
-            zabt-*.minisig
-          generate_release_notes: true
           # Review the notes and assets, then publish by hand. Run the
           # macos-arm64 archive on a Mac first: this workflow never runs it.
           draft: true
