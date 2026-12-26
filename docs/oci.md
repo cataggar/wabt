@@ -471,16 +471,14 @@ SHA-256. Pull never executes code, and transport evidence is not runtime
 qualification, general Wasmtime/WAMR compatibility, Kusto WASI POST-body
 support, signature verification, or production readiness.
 
-## Releases, notices, SBOMs, signatures, and attestations
+## Releases, notices, and attestations
 
 Source packages contain `docs/`, `LICENSE`, `LICENSES/`,
 `THIRD_PARTY_NOTICES.md`, and `SOURCE_PROVENANCE.md`. Binary archives
 carry the user/authentication guides and the same license/provenance
-notices. Release SBOMs describe shipped binaries; ORAS, wkg, oci-wasm, and the
-disposable registry remain external qualification producers rather than
-linked runtime dependencies.
+notices. ORAS, wkg, oci-wasm, and the disposable registry remain external
+qualification producers rather than linked runtime dependencies.
 
-Release archives have minisign sidecars and build-provenance attestations.
-Those release mechanisms are separate from OCI transport. Zabt transport does
-not verify signatures or attestations, discover referrers, or infer trust from
-a successful digest-preserving copy.
+Release archives have build-provenance attestations, which are separate from
+OCI transport. Zabt transport does not verify signatures or attestations,
+discover referrers, or infer trust from a successful digest-preserving copy.

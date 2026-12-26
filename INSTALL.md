@@ -4,16 +4,22 @@ Pre-built binaries are published to [GitHub Releases](https://github.com/wazig-d
 
 ## ghr (recommended)
 
-[ghr](https://github.com/cataggar/ghr) is an installer for GitHub releases. It downloads the right binary for your platform, places it on `PATH`, and can upgrade it later.
+[ghr](https://cataggar.github.io/ghr/) is an installer for GitHub releases. It downloads the right binary for your platform, places it on `PATH`, and can upgrade it later.
 
 ```sh
 ghr install wazig-dev/zabt
 ```
 
-To install a specific version and require its minisign signature:
+To install a specific version:
 
 ```sh
-ghr install wazig-dev/zabt@v1.0.0-beta.1 RWSBnHWjwk/kkqdYc74cGupHMNVobpmF3lPc7b8RIllYMmYBr5G2EyF0
+ghr install wazig-dev/zabt@v1.0.0-beta.1
+```
+
+`ghr` checks downloads against their GitHub build attestations. To check a downloaded archive yourself:
+
+```sh
+gh attestation verify <archive> --repo wazig-dev/zabt
 ```
 
 ## Upgrading from wabt

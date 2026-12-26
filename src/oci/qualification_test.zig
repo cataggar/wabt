@@ -314,7 +314,7 @@ test "OCI qualification workflow, manifest, documentation, and package contracts
         "\"$PKGNAME/docs/oci.md\"",
         "\"$PKGNAME/docs/oci-authentication.md\"",
         "## Highlights",
-        "## Full changelog",
+        "**Full Changelog**",
         "## Install",
     });
 
